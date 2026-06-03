@@ -1,0 +1,337 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using System.Drawing.Drawing2D;
+
+namespace JUMP_and_RUN
+{
+    public partial class Form1 : Form
+    {
+        private void Timer_Tick(object sender, EventArgs e)
+        {
+            float dt = (float)_sw.Elapsed.TotalSeconds;
+            _sw.Restart();
+
+            if (dt > 0.25f) dt = 0.25f;
+
+            _accum += dt;
+
+            int steps = 0;
+            while (_accum >= FixedDt && steps < MaxStepsPerTick)
+            {
+                UpdateGame(FixedDt);
+                _accum -= FixedDt;
+                steps++;
+            }
+
+            if (steps >= MaxStepsPerTick)
+                _accum = 0f;
+
+            if (steps == 0 && _accum > 0f)
+            {
+                UpdateGame(_accum);
+                _accum = 0f;
+            }
+
+            Invalidate();
+        }
+
+        private float SpeedAtMeters(float meters)
+        {
+            int t = (int)(meters / MetersPerSpeedTier);
+            if (t < 0) t = 0;
+            if (t > 50) t = 50;
+
+            float s = BaseSpeed + t * SpeedPerTier;
+            if (s > MaxSpeed) s = MaxSpeed;
+            return s;
+        }
+
+        private float MaxJumpHeightPx(float impulse) => (impulse * impulse) / (2f * Gravity);
+
+        private float LandingTimeForDeltaUp(float deltaUp, float impulse)
+        {
+            float v0 = impulse;
+            float g = Gravity;
+
+            if (deltaUp >= 0f)
+            {
+                float disc = v0 * v0 - 2f * g * deltaUp;
+                if (disc <= 0f) return 0f;
+                float sqrt = (float)Math.Sqrt(disc);
+                return (v0 + sqrt) / g;
+            }
+            else
+            {
+                float drop = -deltaUp;
+                float disc = v0 * v0 + 2f * g * drop;
+                float sqrt = (float)Math.Sqrt(disc);
+                return (v0 + sqrt) / g;
+            }
+        }
+
+        private float MaxGapForDeltaUp(float deltaUp, float impulse, float speed)
+        {
+            float t = LandingTimeForDeltaUp(deltaUp, impulse);
+            if (t <= 0f) return 0f;
+
+            float max = speed * t;
+            max -= (12f + 18f + 12f);
+            if (max < 40f) max = 40f;
+            return max;
+        }
+
+        private float Rand(float min, float max) => (float)(_rng.NextDouble() * (max - min) + min);
+
+        private float Clamp(float v, float min, float max)
+        {
+            if (v < min) return min;
+            if (v > max) return max;
+            return v;
+        }
+
+        private float Lerp(float a, float b, float t)
+        {
+            if (t < 0f) t = 0f;
+            if (t > 1f) t = 1f;
+            return a + (b - a) * t;
+        }
+
+        private float CurrentRunMeters()
+        {
+            float px = farthestX - runStartX;
+            if (px < 0f) px = 0f;
+            return px / PxPerMeter;
+        }
+
+        private void RecordRunIfMeaningful()
+        {
+            float meters = CurrentRunMeters();
+            if (meters < 1.0f) return;
+
+            string name = string.IsNullOrWhiteSpace(AppSettings.PlayerName) ? "Spieler" : AppSettings.PlayerName;
+
+            HighscoreStore.AddRun(name, score, meters, coinsCollected, deaths);
+
+
+            PlayerStatsStore.AddMeters(name, meters);
+            var loaded = HighscoreStore.LoadTop(BestRunsKeep);
+            if (loaded != null && loaded.Count > 0) _bestRuns = loaded;
+        }
+
+        private void RebaseIfNeeded()
+        {
+            if (cameraX < RebaseAtX) return;
+
+            float shift = RebaseShift;
+
+            playerX -= shift;
+            spawnX -= shift;
+            runStartX -= shift;
+            farthestX -= shift;
+            cameraX -= shift;
+
+            _nextPlatformX -= shift;
+            _lastCheckpointPlacedAtX -= shift;
+
+            for (int i = 0; i < _powerups.Count; i++)
+            {
+                var p = _powerups[i];
+                p.Rect = new RectangleF(p.Rect.X - shift, p.Rect.Y, p.Rect.Width, p.Rect.Height);
+            }
+
+            for (int i = 0; i < _icePlatforms.Count; i++)
+            {
+                var p = _icePlatforms[i];
+                _icePlatforms[i] = new RectangleF(p.X - shift, p.Y, p.Width, p.Height);
+            }
+
+            RebuildIcePlatformSet();
+
+            if (_checkpointSnapshot != null)
+            {
+                for (int i = 0; i < _checkpointSnapshot.PowerUps.Count; i++)
+                {
+                    var p = _checkpointSnapshot.PowerUps[i];
+                    p.Rect = new RectangleF(p.Rect.X - shift, p.Rect.Y, p.Rect.Width, p.Rect.Height);
+                }
+
+                for (int i = 0; i < _checkpointSnapshot.IcePlatforms.Count; i++)
+                {
+                    var p = _checkpointSnapshot.IcePlatforms[i];
+                    _checkpointSnapshot.IcePlatforms[i] = new RectangleF(p.X - shift, p.Y, p.Width, p.Height);
+                }
+            }
+
+
+            _lastPlatform = new RectangleF(_lastPlatform.X - shift, _lastPlatform.Y, _lastPlatform.Width, _lastPlatform.Height);
+
+            for (int i = 0; i < _platforms.Count; i++)
+                _platforms[i] = new RectangleF(_platforms[i].X - shift, _platforms[i].Y, _platforms[i].Width, _platforms[i].Height);
+
+            for (int i = 0; i < _topPlatforms.Count; i++)
+                _topPlatforms[i] = new RectangleF(_topPlatforms[i].X - shift, _topPlatforms[i].Y, _topPlatforms[i].Width, _topPlatforms[i].Height);
+
+            for (int i = 0; i < _topBonuses.Count; i++)
+            {
+                var b = _topBonuses[i];
+                b.Rect = new RectangleF(b.Rect.X - shift, b.Rect.Y, b.Rect.Width, b.Rect.Height);
+            }
+
+            for (int i = 0; i < _fallingPlatforms.Count; i++)
+            {
+                var fp = _fallingPlatforms[i];
+                fp.Rect = new RectangleF(fp.Rect.X - shift, fp.Rect.Y, fp.Rect.Width, fp.Rect.Height);
+                fp.OriginalRect = new RectangleF(fp.OriginalRect.X - shift, fp.OriginalRect.Y, fp.OriginalRect.Width, fp.OriginalRect.Height);
+            }
+
+            for (int i = 0; i < _movingPlatforms.Count; i++)
+            {
+                var mp = _movingPlatforms[i];
+                mp.Rect = new RectangleF(mp.Rect.X - shift, mp.Rect.Y, mp.Rect.Width, mp.Rect.Height);
+                mp.OriginalRect = new RectangleF(mp.OriginalRect.X - shift, mp.OriginalRect.Y, mp.OriginalRect.Width, mp.OriginalRect.Height);
+                mp.MinX -= shift;
+                mp.MaxX -= shift;
+            }
+
+            for (int i = 0; i < _hazards.Count; i++)
+            {
+                var h = _hazards[i];
+                h.Rect = new RectangleF(h.Rect.X - shift, h.Rect.Y, h.Rect.Width, h.Rect.Height);
+                h.MinX -= shift;
+                h.MaxX -= shift;
+
+                if (h.Kind == HazardKind.DropSpike)
+                    h.TriggerAtX -= shift;
+            }
+
+            for (int i = 0; i < _lasers.Count; i++)
+            {
+                var l = _lasers[i];
+                l.Rect = new RectangleF(l.Rect.X - shift, l.Rect.Y, l.Rect.Width, l.Rect.Height);
+            }
+
+            for (int i = 0; i < _stompers.Count; i++)
+            {
+                var s = _stompers[i];
+                s.Rect = new RectangleF(s.Rect.X - shift, s.Rect.Y, s.Rect.Width, s.Rect.Height);
+                s.UpRect = new RectangleF(s.UpRect.X - shift, s.UpRect.Y, s.UpRect.Width, s.UpRect.Height);
+                s.DownRect = new RectangleF(s.DownRect.X - shift, s.DownRect.Y, s.DownRect.Width, s.DownRect.Height);
+            }
+
+            for (int i = 0; i < _pads.Count; i++)
+            {
+                var p = _pads[i];
+                p.Rect = new RectangleF(p.Rect.X - shift, p.Rect.Y, p.Rect.Width, p.Rect.Height);
+            }
+
+            for (int i = 0; i < _coins.Count; i++)
+                _coins[i] = new RectangleF(_coins[i].X - shift, _coins[i].Y, _coins[i].Width, _coins[i].Height);
+
+            for (int i = 0; i < _checkpoints.Count; i++)
+                _checkpoints[i].Rect = new RectangleF(_checkpoints[i].Rect.X - shift, _checkpoints[i].Rect.Y, _checkpoints[i].Rect.Width, _checkpoints[i].Rect.Height);
+
+            if (_checkpointSnapshot != null)
+            {
+                _checkpointSnapshot.SpawnX -= shift;
+                _checkpointSnapshot.NextPlatformX -= shift;
+                _checkpointSnapshot.LastPlatform = new RectangleF(_checkpointSnapshot.LastPlatform.X - shift, _checkpointSnapshot.LastPlatform.Y,
+                    _checkpointSnapshot.LastPlatform.Width, _checkpointSnapshot.LastPlatform.Height);
+
+                for (int i = 0; i < _checkpointSnapshot.Platforms.Count; i++)
+                {
+                    var p = _checkpointSnapshot.Platforms[i];
+                    _checkpointSnapshot.Platforms[i] = new RectangleF(p.X - shift, p.Y, p.Width, p.Height);
+                }
+
+                for (int i = 0; i < _checkpointSnapshot.FallingPlatforms.Count; i++)
+                {
+                    var fp = _checkpointSnapshot.FallingPlatforms[i];
+                    fp.Rect = new RectangleF(fp.Rect.X - shift, fp.Rect.Y, fp.Rect.Width, fp.Rect.Height);
+                    fp.OriginalRect = new RectangleF(fp.OriginalRect.X - shift, fp.OriginalRect.Y, fp.OriginalRect.Width, fp.OriginalRect.Height);
+                }
+
+                for (int i = 0; i < _checkpointSnapshot.MovingPlatforms.Count; i++)
+                {
+                    var mp = _checkpointSnapshot.MovingPlatforms[i];
+                    mp.Rect = new RectangleF(mp.Rect.X - shift, mp.Rect.Y, mp.Rect.Width, mp.Rect.Height);
+                    mp.OriginalRect = new RectangleF(mp.OriginalRect.X - shift, mp.OriginalRect.Y, mp.OriginalRect.Width, mp.OriginalRect.Height);
+                    mp.MinX -= shift;
+                    mp.MaxX -= shift;
+                }
+
+                for (int i = 0; i < _checkpointSnapshot.Hazards.Count; i++)
+                {
+                    var h = _checkpointSnapshot.Hazards[i];
+                    h.Rect = new RectangleF(h.Rect.X - shift, h.Rect.Y, h.Rect.Width, h.Rect.Height);
+                    h.MinX -= shift;
+                    h.MaxX -= shift;
+
+                    if (h.Kind == HazardKind.DropSpike)
+                        h.TriggerAtX -= shift;
+                }
+
+                for (int i = 0; i < _checkpointSnapshot.Lasers.Count; i++)
+                {
+                    var l = _checkpointSnapshot.Lasers[i];
+                    l.Rect = new RectangleF(l.Rect.X - shift, l.Rect.Y, l.Rect.Width, l.Rect.Height);
+                }
+
+                for (int i = 0; i < _checkpointSnapshot.Stompers.Count; i++)
+                {
+                    var s = _checkpointSnapshot.Stompers[i];
+                    s.Rect = new RectangleF(s.Rect.X - shift, s.Rect.Y, s.Rect.Width, s.Rect.Height);
+                    s.UpRect = new RectangleF(s.UpRect.X - shift, s.UpRect.Y, s.UpRect.Width, s.UpRect.Height);
+                    s.DownRect = new RectangleF(s.DownRect.X - shift, s.DownRect.Y, s.DownRect.Width, s.DownRect.Height);
+                }
+
+                for (int i = 0; i < _checkpointSnapshot.Pads.Count; i++)
+                {
+                    var p = _checkpointSnapshot.Pads[i];
+                    p.Rect = new RectangleF(p.Rect.X - shift, p.Rect.Y, p.Rect.Width, p.Rect.Height);
+                }
+
+                for (int i = 0; i < _checkpointSnapshot.Coins.Count; i++)
+                {
+                    var c = _checkpointSnapshot.Coins[i];
+                    _checkpointSnapshot.Coins[i] = new RectangleF(c.X - shift, c.Y, c.Width, c.Height);
+                }
+            }
+        }
+
+        private float DifficultyBoost()
+        {
+            // pro 300m minimal härter für die Plattform-Logik
+            float boost = _difficultyTier * 0.06f;
+            return Clamp(boost, 0f, 0.45f);
+        }
+
+        private SectionKind PickSectionKind(float diff)
+        {
+            if (diff < 0.22f) return SectionKind.Easy;
+
+            if (diff > 0.35f && _chunksSinceHard >= 4)
+                return SectionKind.Hard;
+
+            double r = _rng.NextDouble();
+
+            // Mini-Events: hier wird bewusst stark gewichtet, damit es sich wirklich nach "Phase" anfühlt
+            if (_activeEvent == RunEventKind.LaserPhase)
+                r = r * 0.42;                 // landet fast immer im Laser-Bereich
+            else if (_activeEvent == RunEventKind.StomperPhase)
+                r = 0.42 + (r * 0.26);        // landet fast immer im Stomper-Bereich
+
+
+            if (diff < 0.45f)
+                return (r < 0.70) ? SectionKind.Normal : SectionKind.Easy;
+
+            if (diff < 0.75f)
+                return (r < 0.25) ? SectionKind.Hard : SectionKind.Normal;
+
+            return (r < 0.48) ? SectionKind.Hard : SectionKind.Normal;
+        }
+    }
+}

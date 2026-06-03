@@ -1,0 +1,129 @@
+﻿JUMP and RUN - Projektinfo
+Stand: V5.6.9
+Build: 5.6.9.0
+
+Projekt
+- C# / Windows Forms
+- .NET Framework 4.8
+- Visual Studio 2022
+- 2D-Jump-and-Run / Endless-Runner
+
+Wichtig
+- Der Theme-/Background-Wechsel bleibt bewusst bei 300f.
+- Bitte nicht wieder auf 600f setzen.
+- Keine großen Umbauten ohne Grund. Lieber gezielt kleine Bugs fixen.
+
+Bedienung
+- A / Pfeil links: zurück
+- D / Pfeil rechts: vor
+- SPACE: springen
+- SHIFT: Dash / Air-Dash
+- ESC: Pause
+- F11: Vollbild
+- Hardcore Modus: Auto-Run-Variante des Spiels
+
+Aktueller Stand
+Das Spiel enthält aktuell:
+- Spielerbewegung mit Sprung, Dash und Air-Dash
+- Hardcore-Modus
+- Dash-Anzeige unten links
+- PowerUps: Magnet, Shield und Score x2
+- Mini-Events: Laser, Stomper und Wind
+- Event-Belohnungen nach überstandenen Phasen
+- erste kleine Missionsziele / Challenges pro Run
+- Checkpoints
+- Highscores mit einzelnen Runs
+- Spielerprofile
+- Coins / Bank-Coins
+- Shop-System mit Skins, Trails und Aura
+- Achievements
+- normale, lila, bewegliche und fallende Plattformen
+
+Änderungen in V5.6.9
+- Erste kleine Missionsziele / Challenges eingebaut.
+- Pro Run werden 3 zufällige Missionen aus einem kleinen Pool angezeigt.
+- Aktuelle Missionen sind: 100 Coins sammeln, 2 Events überleben, 1000m ohne Tod erreichen, 20x Dash nutzen und 3 PowerUps sammeln.
+- Missionen werden rechts oben in einem eigenen kleinen Widget angezeigt.
+- Das Missions-Widget rutscht bei aktivem Event automatisch unter die Event-Anzeige.
+- Geschaffte Missionen geben einen kleinen Score- und Coin-Bonus.
+- Nach einer geschafften Mission erscheint ein eigener Mission-Abschluss-Popup.
+- Die kurze Run-Zusammenfassung zeigt jetzt auch die geschafften Missionen an.
+- Der Theme-/Background-Wechsel bleibt weiterhin bewusst bei 300f.
+
+Änderungen in V5.6.8
+- Event-Frequenz in Laser- und Stomper-Phasen nachgezogen.
+- Beim Event-Start wird jetzt etwas mehr Strecke nach vorne vorbereitet, damit die kommenden Plattformen wirklich zur Event-Phase passen.
+- Laser- und Stomper-Events setzen jetzt als Ziel mehr passende Hindernisse und starten etwas näher im sichtbaren Vorausbereich.
+- Überstandene Events geben jetzt eine kleine Belohnung.
+- Laser- und Stomper-Phasen geben +300 Score und +5 Coins.
+- Wind-Phasen geben +250 Score und +5 Coins.
+- Die Belohnung wird nur vergeben, wenn der Spieler die Event-Phase ohne Tod übersteht.
+- Überstandene Events werden pro Run gezählt.
+- Der Event-Zähler wird im HUD und in der kurzen Run-Zusammenfassung angezeigt.
+- Nach einem geschafften Event erscheint ein eigener Abschluss-Toast in einem anderen Stil als Event-Start und Achievement.
+
+Änderungen in V5.6.7
+- Event-Dauer von 12 auf 20 Sekunden erhöht.
+- Laser- und Stomper-Events setzen direkt mehrere Hindernisse und füllen während der Phase weiter nach.
+- Laser in Laser-Events schalten schneller sichtbar aktiv.
+- Stomper in Stomper-Events starten zeitlich versetzt und reagieren spürbarer.
+- Wind-Event ist stärker spürbar.
+- Aktive Events bekommen rechts oben eine eigene dauerhafte Anzeige mit Countdown und Fortschrittsbalken.
+
+Änderungen in V5.6.6
+- Stomper- und Laser-Events erzeugen nicht mehr nur ein einzelnes Event-Hindernis.
+- Während Laser-/Stomper-Events bremst der normale Hindernis-Cooldown deutlich weniger.
+- Neue Plattformen bevorzugen in der aktiven Event-Phase das passende Event-Hindernis statt zufälliger Standard-Hindernisse.
+- Pads blockieren Event-Hindernisse nicht mehr unnötig, weil Laser und Stomper darüber liegen.
+
+Änderungen in V5.6.5
+- Dash-Anzeige und PowerUp-Anzeige haben mehr Abstand zum linken und unteren Fensterrand.
+- Dadurch wirkt die Anzeige nicht mehr so an den Rand gedrückt und wird bei Vollbild / Fensterwechsel sauberer angezeigt.
+- PowerUp-Anzeige bleibt direkt über der Dash-Anzeige und nutzt dieselbe sichere HUD-Position.
+- Dash-Cooldown-Text wird nach dem dunklen Cooldown-Overlay erneut gezeichnet.
+- Dadurch bleibt die Sekundenanzeige lesbarer.
+- Dokumentation wurde zusammengeführt.
+- Alte einzelne RELEASE_NOTES- und SUMMARY-Dateien wurden entfernt.
+- Es gibt jetzt nur noch diese eine TXT-Datei für Projektstand, Änderungen und offene Punkte.
+
+Bestehende Fixes aus V5.6.1 bis V5.6.4
+- Dash-Schleuder-Bug behoben: Dash wird nur temporär pro Frame auf die Bewegung gerechnet und nicht dauerhaft in velX gespeichert.
+- Wind sammelt sich nicht mehr dauerhaft in der Spieler-Geschwindigkeit.
+- Dash ist wieder spürbar stärker, ohne den alten Schleuder-Bug zurückzubringen.
+- Checkpoints werden nur auf sicheren Plattformen gesetzt.
+- Fallende Plattformen, bewegliche Plattformen und Event-Objekte werden beim Checkpoint-Respawn sauber zurückgesetzt.
+- Event-Popups sind optisch anders als Achievement-Popups.
+- Aktive PowerUps werden nicht mehr oben links in der Statistikbox versteckt, sondern unten links bei der Dash-Anzeige angezeigt.
+
+Noch gezielt testen
+- Spiel in Visual Studio starten und prüfen, ob V5.6.9 angezeigt wird.
+- Dash mit SHIFT testen.
+- Dash-Cooldown-Anzeige unten links testen.
+- Magnet, Shield und Score x2 einsammeln und Anzeige prüfen.
+- Laser-, Stomper- und Wind-Event prüfen. Besonders: Stomper-/Laser-Event soll nach mehreren Hindernissen wirken, nicht nach nur einem Objekt.
+- Prüfen, ob nach überstandener Event-Phase der Abschluss-Toast erscheint und +Score/+Coins vergeben werden.
+- Missions-Widget rechts oben prüfen. Es sollen pro Run 3 Missionen angezeigt werden.
+- Missionen testen: Coins sammeln, Events überleben, Dash nutzen, PowerUps sammeln und 1000m ohne Tod.
+- Prüfen, ob Missionen nur einmal belohnt werden und danach als fertig angezeigt werden.
+- Prüfen, ob bei Tod während eines Events keine Event-Belohnung vergeben wird.
+- Event-Popups mit Achievement-Popups vergleichen.
+- Checkpoint-Respawn vor fallenden Plattformen testen.
+- Lila Upper-Route-Plattformen weiter beobachten.
+- Prüfen, ob irgendwo noch große Lücken ohne faire Lösung entstehen.
+
+Technische Hinweise
+- Solution: JUMP and RUN.sln
+- Projektdatei: JUMP and RUN/JUMP and RUN.csproj
+- Hauptform: Form1.cs mit partial Dateien Form1.*.cs
+- Version steht in AppBuildInfo.cs und Properties/AssemblyInfo.cs
+- Speicherpfad für Profile / Achievements / Highscores liegt unter %LOCALAPPDATA%/JUMP_and_RUN/
+
+Saubere ZIP-Regel
+In fertigen ZIP-Dateien sollen nicht enthalten sein:
+- .vs
+- bin
+- obj
+- *.user
+- *.suo
+
+Diese ZIP ist als sauberer Quellcode-Stand gedacht. Bitte lokal in Visual Studio bauen und testen.
