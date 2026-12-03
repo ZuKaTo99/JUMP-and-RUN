@@ -22,6 +22,9 @@ namespace JUMP_and_RUN
 
         // alte Datei hatte ggf. anderes Format
         public bool IsLegacy { get; set; }
+
+        internal string SourceLine;
+        internal bool Deleted;
     }
 
     public static class HighscoreStore
@@ -31,7 +34,7 @@ namespace JUMP_and_RUN
         private const int MaxRuns = 5000;
 
         private static string FolderPath =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JUMP_and_RUN");
+            Path.Combine(GameStorage.LocalAppData, "JUMP_and_RUN");
 
         private static string FilePath => Path.Combine(FolderPath, "highscores.txt");
 
@@ -84,49 +87,32 @@ namespace JUMP_and_RUN
 
         public static void AddRun(string name, int score, float meters, int coinsThisRun, int deathsThisRun)
         {
+            if (float.IsNaN(meters) || float.IsInfinity(meters)) return;
+
             lock (_lock)
             {
                 try
                 {
                     Directory.CreateDirectory(FolderPath);
 
-                    string n = (name ?? "").Trim();
+                    string n = new string((name ?? "").Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
                     if (string.IsNullOrWhiteSpace(n)) n = "Spieler";
 
                     var entry = new HighscoreEntry
                     {
                         Name = n,
                         Score = score,
-                        Meters = meters,
+                        Meters = Math.Max(0f, meters),
                         Coins = Math.Max(0, coinsThisRun),
                         Deaths = Math.Max(0, deathsThisRun),
                         TimeUtcTicks = DateTime.UtcNow.Ticks,
                         IsLegacy = false
                     };
 
-                    // Erst append -> das ist am stabilsten und zerstört keine alten Formate.
-                    try
-                    {
-                        File.AppendAllText(FilePath, ToLine(entry) + Environment.NewLine, Encoding.UTF8);
-                    }
-                    catch
-                    {
-                        // Fallback: komplett neu schreiben (nur wenn append nicht geht)
-                        var list = LoadAll_NoLock();
-                        list.Add(entry);
-                        TrimIfTooLarge(list);
-                        File.WriteAllLines(FilePath, list.Select(ToLine).ToArray(), Encoding.UTF8);
-                        return;
-                    }
-
-                    // Wenn die Datei extrem groß wird, einmal sauber trimmen.
-                    // (Nur parsebare Einträge; alte/unbekannte Zeilen bleiben beim Append sowieso erhalten)
-                    var parsed = LoadAll_NoLock();
-                    if (parsed.Count > MaxRuns)
-                    {
-                        TrimIfTooLarge(parsed);
-                        File.WriteAllLines(FilePath, parsed.Select(ToLine).ToArray(), Encoding.UTF8);
-                    }
+                    var lines = ReadLines_NoLock();
+                    lines.Add(ToLine(entry));
+                    TrimIfTooLarge(lines);
+                    PlayerProfiles.WriteAllLines(FilePath, lines);
                 }
                 catch
                 {
@@ -134,7 +120,7 @@ namespace JUMP_and_RUN
             }
         }
 
-        public static void Reset()
+        public static bool Reset()
         {
             lock (_lock)
             {
@@ -142,9 +128,11 @@ namespace JUMP_and_RUN
                 {
                     if (File.Exists(FilePath))
                         File.Delete(FilePath);
+                    return true;
                 }
                 catch
                 {
+                    return false;
                 }
             }
         }
@@ -155,18 +143,8 @@ namespace JUMP_and_RUN
             {
                 try
                 {
-                    var list = LoadAll_NoLock();
-                    list.RemoveAll(x => x.TimeUtcTicks == ticks);
-
-                    if (list.Count == 0)
-                    {
-                        if (File.Exists(FilePath))
-                            File.Delete(FilePath);
-
-                        return;
-                    }
-
-                    File.WriteAllLines(FilePath, list.Select(ToLine).ToArray(), Encoding.UTF8);
+                    var entry = LoadAll_NoLock().FirstOrDefault(run => run.TimeUtcTicks == ticks);
+                    if (entry != null) DeleteEntry(entry);
                 }
                 catch
                 {
@@ -174,39 +152,53 @@ namespace JUMP_and_RUN
             }
         }
 
-        private static void TrimIfTooLarge(List<HighscoreEntry> list)
+        public static bool DeleteEntry(HighscoreEntry entry)
         {
-            if (list.Count <= MaxRuns) return;
+            if (entry == null || entry.SourceLine == null) return false;
 
-            int remove = list.Count - MaxRuns;
+            lock (_lock)
+            {
+                if (entry.Deleted) return true;
+                try
+                {
+                    var lines = ReadLines_NoLock();
+                    int index = lines.FindIndex(line => line == entry.SourceLine);
+                    if (index < 0) return false;
+                    lines.RemoveAt(index);
+                    PlayerProfiles.WriteAllLines(FilePath, lines);
+                    entry.Deleted = true;
+                    return true;
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+        }
 
-            var oldest = list
-                .OrderBy(e => e.TimeUtcTicks)
-                .Take(remove)
-                .ToList();
+        private static List<string> ReadLines_NoLock()
+            => File.Exists(FilePath) ? File.ReadAllLines(FilePath, Encoding.UTF8).ToList() : new List<string>();
 
-            foreach (var o in oldest)
-                list.Remove(o);
+        private static void TrimIfTooLarge(List<string> lines)
+        {
+            var entries = new List<(int Index, long Ticks)>();
+            for (int i = 0; i < lines.Count; i++)
+                if (TryParseLine(lines[i].Trim(), out var entry))
+                    entries.Add((i, entry.TimeUtcTicks));
+
+            foreach (int index in entries.OrderBy(entry => entry.Ticks)
+                .ThenBy(entry => entry.Index)
+                .Take(Math.Max(0, entries.Count - MaxRuns))
+                .Select(entry => entry.Index)
+                .OrderByDescending(index => index))
+                lines.RemoveAt(index);
         }
 
         private static List<HighscoreEntry> LoadAll_NoLock()
         {
             var list = new List<HighscoreEntry>();
 
-            if (!File.Exists(FilePath))
-                return list;
-
-            string[] lines;
-            try
-            {
-                lines = File.ReadAllLines(FilePath, Encoding.UTF8);
-            }
-            catch
-            {
-                lines = File.ReadAllLines(FilePath);
-            }
-
-            foreach (string raw in lines)
+            foreach (string raw in ReadLines_NoLock())
             {
                 if (string.IsNullOrWhiteSpace(raw)) continue;
 
@@ -214,7 +206,10 @@ namespace JUMP_and_RUN
                 if (line.StartsWith("#", StringComparison.Ordinal)) continue;
 
                 if (TryParseLine(line, out var e))
+                {
+                    e.SourceLine = raw;
                     list.Add(e);
+                }
             }
 
             return list;
@@ -253,6 +248,7 @@ namespace JUMP_and_RUN
         private static bool TryParseLine(string line, out HighscoreEntry entry)
         {
             entry = null;
+            if (string.IsNullOrWhiteSpace(line) || line.StartsWith("#", StringComparison.Ordinal)) return false;
 
             // Standard: pipe format
             var parts = SplitEscaped(line, '|');
@@ -284,6 +280,7 @@ namespace JUMP_and_RUN
 
                 if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks))
                     ticks = 0;
+                ticks = ValidTicks(ticks);
 
                 entry = new HighscoreEntry
                 {
@@ -326,8 +323,8 @@ namespace JUMP_and_RUN
                 if (!TryParseNameScoreMeters(parts[0], parts[1], parts[2], out var name, out var score, out var meters))
                     return false;
 
-                if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks))
-                    return false;
+                long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks);
+                ticks = ValidTicks(ticks);
 
                 int.TryParse(parts[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int coins);
                 int.TryParse(parts[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out int deaths);
@@ -340,7 +337,7 @@ namespace JUMP_and_RUN
                     Coins = Math.Max(0, coins),
                     Deaths = Math.Max(0, deaths),
                     TimeUtcTicks = ticks,
-                    IsLegacy = false
+                    IsLegacy = ticks == 0
                 };
                 return true;
             }
@@ -396,6 +393,9 @@ namespace JUMP_and_RUN
             return true;
         }
 
+        private static long ValidTicks(long ticks)
+            => ticks > 0 && ticks <= DateTime.MaxValue.Ticks ? ticks : 0;
+
         private static bool TryParseNameScoreMeters(string nameRaw, string scoreRaw, string metersRaw, out string name, out int score, out float meters)
         {
             // wichtig: out-Parameter müssen immer gesetzt werden (auch wenn wir false returnen)
@@ -417,6 +417,8 @@ namespace JUMP_and_RUN
                     return false;
             }
 
+            if (float.IsNaN(meters) || float.IsInfinity(meters)) return false;
+            meters = Math.Max(0f, meters);
             return true;
         }
 

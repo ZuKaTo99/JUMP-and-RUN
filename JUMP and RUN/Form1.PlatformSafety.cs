@@ -1,187 +1,160 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
-using System.Windows.Forms;
 
 namespace JUMP_and_RUN
 {
-    public partial class Form1 : Form
+    public partial class Form1
     {
-        private void SetSpawnToSafePlatformUnderPlayer()
+        private float LandingClearanceFromLink(RectangleF previous, RectangleF destination,
+            float travelX = 0f, float travelY = 0f, bool fromFalling = false)
         {
-            // Checkpoint wird nur "onGround" getriggert, aber bei Moving-Plattformen kann sich die Position
-            // bis zum Respawn leicht ändern. Daher speichern wir eine stabile Spawn-Position direkt auf der Plattform
-            // unter den Füßen (statt irgendwo "in der Luft").
-
-            RectangleF pr = PlayerRect();
-            float feet = pr.Bottom;
-            float groundTop = ClientSize.Height - GroundHeight;
-
-            bool found = false;
-            RectangleF best = RectangleF.Empty;
-            float bestDist = float.MaxValue;
-
-            // Statische Plattformen (Index 0 = Ground ignorieren)
-            for (int i = 1; i < _platforms.Count; i++)
-            {
-                RectangleF p = _platforms[i];
-                if (p.Y >= groundTop - 1f) continue;
-                if (pr.Right < p.Left + 6f || pr.Left > p.Right - 6f) continue;
-                if (feet < p.Top - 26f || feet > p.Top + 18f) continue;
-
-                float d = Math.Abs(p.Top - feet);
-                if (d < bestDist)
-                {
-                    bestDist = d;
-                    best = p;
-                    found = true;
-                }
-            }
-
-            // Falling
-            for (int i = 0; i < _fallingPlatforms.Count; i++)
-            {
-                RectangleF p = _fallingPlatforms[i].Rect;
-                if (p.Y >= groundTop - 1f) continue;
-                if (pr.Right < p.Left + 6f || pr.Left > p.Right - 6f) continue;
-                if (feet < p.Top - 26f || feet > p.Top + 18f) continue;
-
-                float d = Math.Abs(p.Top - feet);
-                if (d < bestDist)
-                {
-                    bestDist = d;
-                    best = p;
-                    found = true;
-                }
-            }
-
-            // Moving
-            for (int i = 0; i < _movingPlatforms.Count; i++)
-            {
-                RectangleF p = _movingPlatforms[i].Rect;
-                if (p.Y >= groundTop - 1f) continue;
-                if (pr.Right < p.Left + 6f || pr.Left > p.Right - 6f) continue;
-                if (feet < p.Top - 26f || feet > p.Top + 18f) continue;
-
-                float d = Math.Abs(p.Top - feet);
-                if (d < bestDist)
-                {
-                    bestDist = d;
-                    best = p;
-                    found = true;
-                }
-            }
-
-            if (!found)
-            {
-                spawnX = playerX;
-                spawnY = playerY;
-                return;
-            }
-
-            float minX = best.X + 12f;
-            float maxX = best.Right - playerW - 12f;
-
-            spawnX = ClampF(playerX, minX, maxX);
-            spawnY = best.Top - playerH;
+            float speed = SpeedAtMeters((previous.Right - runStartX) / PxPerMeter);
+            float deltaUp = previous.Top - travelY - destination.Top;
+            float flight = JumpImpulse / Gravity + (float)Math.Sqrt(2f * Math.Max(0f,
+                MaxJumpHeightPx(JumpImpulse) - deltaUp) / (Gravity * FallGravityMultiplier));
+            float takeoffX = previous.Right + travelX - playerW - 12f;
+            if (fromFalling)
+                takeoffX = Math.Min(takeoffX, previous.Left - playerW + speed * (FallingDelayMin - 3f * FixedDt));
+            float landingX = takeoffX + speed * flight;
+            return Math.Max(HazardEdgeClearance, landingX - destination.Left + playerW + speed * 0.12f);
         }
 
-        private void FixSpawnToNearestPlatform()
+        private float MainRouteLandingClearance(RectangleF destination)
         {
-            // Safety: Wenn Fullscreen/Fenster oder Monitor-Scaling geändert wurde, kann spawnX/spawnY
-            // kurz "nicht mehr auf einer Plattform" liegen. Dann ziehen wir den Spawn fair auf eine Plattform in der Nähe.
-
-            float groundTop = ClientSize.Height - GroundHeight;
-            float targetCX = spawnX + playerW * 0.5f;
-            float targetFeet = spawnY + playerH;
-
-            bool found = false;
-            RectangleF best = RectangleF.Empty;
-            float bestScore = float.MaxValue;
-
-            // Statisch
+            if (!_platforms.Contains(destination)) return HazardEdgeClearance;
+            RectangleF previous = RectangleF.Empty;
+            float travelX = 0f, travelY = 0f; bool falling = false;
             for (int i = 1; i < _platforms.Count; i++)
             {
-                RectangleF p = _platforms[i];
-                if (p.Y >= groundTop - 1f) continue;
-
-                float cx = p.X + p.Width * 0.5f;
-                float dx = Math.Abs(cx - targetCX);
-                float dy = Math.Abs(p.Top - targetFeet);
-                bool inside = (targetCX >= p.X && targetCX <= p.Right);
-
-                float s = dx + dy * 0.25f;
-                if (inside) s *= 0.25f;
-
-                if (s < bestScore)
-                {
-                    bestScore = s;
-                    best = p;
-                    found = true;
-                }
+                var p = _platforms[i];
+                if (p.Left < destination.Left && p.Right <= destination.Left && (previous.IsEmpty || p.Right > previous.Right))
+                { previous = p; travelX = travelY = 0f; falling = false; }
             }
-
-            // Falling
-            for (int i = 0; i < _fallingPlatforms.Count; i++)
+            foreach (var platform in _fallingPlatforms)
             {
-                RectangleF p = _fallingPlatforms[i].Rect;
-                if (p.Y >= groundTop - 1f) continue;
-
-                float cx = p.X + p.Width * 0.5f;
-                float dx = Math.Abs(cx - targetCX);
-                float dy = Math.Abs(p.Top - targetFeet);
-                bool inside = (targetCX >= p.X && targetCX <= p.Right);
-
-                float s = dx + dy * 0.25f;
-                if (inside) s *= 0.25f;
-
-                if (s < bestScore)
-                {
-                    bestScore = s;
-                    best = p;
-                    found = true;
-                }
+                var p = platform.OriginalRect;
+                if (p.Left < destination.Left && p.Right <= destination.Left && (previous.IsEmpty || p.Right > previous.Right))
+                { previous = p; travelX = travelY = 0f; falling = true; }
             }
-
-            // Moving
-            for (int i = 0; i < _movingPlatforms.Count; i++)
+            foreach (var platform in _movingPlatforms)
             {
-                RectangleF p = _movingPlatforms[i].Rect;
-                if (p.Y >= groundTop - 1f) continue;
-
-                float cx = p.X + p.Width * 0.5f;
-                float dx = Math.Abs(cx - targetCX);
-                float dy = Math.Abs(p.Top - targetFeet);
-                bool inside = (targetCX >= p.X && targetCX <= p.Right);
-
-                float s = dx + dy * 0.25f;
-                if (inside) s *= 0.25f;
-
-                if (s < bestScore)
-                {
-                    bestScore = s;
-                    best = p;
-                    found = true;
-                }
+                var p = platform.OriginalRect;
+                if (p.Left < destination.Left && p.Right <= destination.Left && (previous.IsEmpty || p.Right > previous.Right))
+                { previous = p; travelX = (platform.MaxX - platform.MinX) * 0.5f; travelY = (platform.MaxY - platform.MinY) * 0.5f; falling = false; }
             }
-
-            if (!found) return;
-
-            float minX = best.X + 12f;
-            float maxX = best.Right - playerW - 12f;
-
-            spawnX = ClampF(spawnX, minX, maxX);
-            spawnY = best.Top - playerH;
-
-            float maxAllowedTop = groundTop - 75f;
-            if (spawnY > maxAllowedTop - playerH)
-                spawnY = maxAllowedTop - playerH;
+            return previous.IsEmpty ? HazardEdgeClearance : LandingClearanceFromLink(previous, destination, travelX, travelY, falling);
         }
 
-        private static float ClampF(float v, float min, float max)
+        private float JumpableObstacleWidth(float height, float x)
         {
-            if (v < min) return min;
-            if (v > max) return max;
-            return v;
+            float rise = height + 5f;
+            float ascent = (JumpImpulse - (float)Math.Sqrt(JumpImpulse * JumpImpulse - 2f * Gravity * rise)) / Gravity;
+            return RouteSpeedAt(x) * (JumpLandingTime(rise) - ascent) - playerW + 4f;
+        }
+
+        private IEnumerable<RectangleF> ObstacleBounds()
+        {
+            foreach (var hazard in _hazards)
+            {
+                RectangleF bounds = hazard.Rect;
+                if (hazard.Kind == HazardKind.Saw)
+                    bounds = new RectangleF(hazard.MinX, bounds.Top, hazard.MaxX - hazard.MinX + bounds.Width, bounds.Height);
+                else if (hazard.Kind == HazardKind.DropSpike)
+                    bounds = RectangleF.Union(bounds, new RectangleF(bounds.X, hazard.TargetY, bounds.Width, bounds.Height));
+
+                yield return bounds;
+            }
+
+            foreach (var laser in _lasers)
+                yield return laser.Rect;
+
+            foreach (var stomper in _stompers)
+                yield return RectangleF.Union(stomper.UpRect, stomper.DownRect);
+        }
+
+        private bool IntersectsPlatform(RectangleF area)
+        {
+            for (int i = 1; i < _platforms.Count; i++)
+                if (area.IntersectsWith(_platforms[i])) return true;
+
+            foreach (var platform in _topPlatforms)
+                if (area.IntersectsWith(platform)) return true;
+
+            foreach (var platform in _fallingPlatforms)
+                if (area.IntersectsWith(platform.OriginalRect)) return true;
+
+            foreach (var platform in _movingPlatforms)
+            {
+                var bounds = new RectangleF(platform.MinX, platform.MinY,
+                    platform.MaxX - platform.MinX + platform.Rect.Width,
+                    platform.MaxY - platform.MinY + platform.Rect.Height);
+                if (area.IntersectsWith(bounds)) return true;
+            }
+
+            return false;
+        }
+
+        private bool PickupSpaceClear(RectangleF rect)
+        {
+            if (rect.Top < 6f || IntersectsPlatform(rect)) return false;
+
+            RectangleF clearance = rect;
+            clearance.Inflate(5f, 5f);
+            foreach (var obstacle in ObstacleBounds())
+                if (clearance.IntersectsWith(obstacle)) return false;
+            foreach (var pad in _pads)
+                if (clearance.IntersectsWith(pad.Rect)) return false;
+
+            return !IntersectsPickup(rect);
+        }
+
+        private bool IntersectsPickup(RectangleF rect)
+        {
+            foreach (var coin in _coins)
+                if (rect.IntersectsWith(coin.Rect)) return true;
+            foreach (var powerUp in _powerups)
+                if (rect.IntersectsWith(powerUp.Rect)) return true;
+            foreach (var bonus in _topBonuses)
+                if (rect.IntersectsWith(bonus.Rect)) return true;
+
+            return false;
+        }
+
+        private bool ObstacleSpaceClear(RectangleF bounds)
+        {
+            if (bounds.Top < 6f || IntersectsPlatform(bounds)) return false;
+
+            foreach (var upper in _topPlatforms)
+                if (BlocksUpperRouteExit(upper, bounds)) return false;
+
+            var clearance = bounds;
+            clearance.Inflate(5f, 5f);
+            if (IntersectsPickup(clearance)) return false;
+
+            foreach (var obstacle in ObstacleBounds())
+                if (clearance.IntersectsWith(obstacle)) return false;
+            foreach (var checkpoint in _checkpoints)
+                if (clearance.IntersectsWith(checkpoint.Rect)) return false;
+            foreach (var pad in _pads)
+                if (clearance.IntersectsWith(pad.Rect)) return false;
+
+            return true;
+        }
+
+        private bool BlocksUpperRouteExit(RectangleF upper, RectangleF obstacle)
+        {
+            if (obstacle.Bottom <= upper.Top) return false;
+
+            // Beim Auslaufen über die rechte Kante bleibt der Rückweg nach unten frei.
+            // Beide Windrichtungen und ein kurzer Landepuffer gehören zur Fallbahn.
+            float gravity = Gravity * FallGravityMultiplier;
+            float enter = (float)Math.Sqrt(2f * Math.Max(0f, obstacle.Top - upper.Top) / gravity);
+            float leave = (float)Math.Sqrt(2f * (obstacle.Bottom - upper.Top) / gravity);
+            float speed = SpeedAtMeters((upper.Right - runStartX) / PxPerMeter);
+            float left = upper.Right + Math.Max(0f, speed - WindPush) * enter;
+            float right = upper.Right + (speed + WindPush) * (leave + 0.12f) + playerW;
+            return obstacle.Right > left && obstacle.Left < right;
         }
     }
 }

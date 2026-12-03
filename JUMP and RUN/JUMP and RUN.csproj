@@ -57,6 +57,8 @@
     </Compile>
     <Compile Include="AppBuildInfo.cs" />
     <Compile Include="AppSettings.cs" />
+    <Compile Include="GameStorage.cs" />
+    <Compile Include="GameAudio.cs" />
     <Compile Include="Form1.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -121,6 +123,7 @@
     <Compile Include="PauseMenuForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="PlayerProfiles.cs" />
     <Compile Include="PlayerStatsStore.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

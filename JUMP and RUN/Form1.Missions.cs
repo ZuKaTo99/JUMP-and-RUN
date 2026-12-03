@@ -70,7 +70,7 @@ namespace JUMP_and_RUN
                 if (mission.Completed || mission.Failed)
                     continue;
 
-                if (mission.Kind == RunMissionKind.NoDeath1000 && deaths > 0)
+                if (mission.Kind == RunMissionKind.NoDeath1000 && (deaths > 0 || pendingGameOver))
                 {
                     mission.Failed = true;
                     ShowToast("Mission verfehlt: 1000m ohne Tod");
@@ -89,6 +89,7 @@ namespace JUMP_and_RUN
 
             mission.Completed = true;
             _runMissionsCompletedThisRun++;
+            GameAudio.Play(GameSound.Success);
 
             _bonusScore += mission.RewardScore;
             coinsCollected += mission.RewardCoins;
@@ -138,7 +139,7 @@ namespace JUMP_and_RUN
 
         private int MissionProgress(RunMissionKind kind, float metersNow)
         {
-            if (kind == RunMissionKind.Coins100) return coinsCollected;
+            if (kind == RunMissionKind.Coins100) return _coinsPickedUpThisRun;
             if (kind == RunMissionKind.Events2) return _eventsSurvivedThisRun;
             if (kind == RunMissionKind.NoDeath1000) return deaths == 0 ? (int)metersNow : 0;
             if (kind == RunMissionKind.Dash20) return _dashCount;
@@ -174,7 +175,7 @@ namespace JUMP_and_RUN
             float w = 360f;
             float rowH = 24f;
             float h = 38f + _runMissions.Count * rowH + 12f;
-            float x = ClientSize.Width - w - HudEdgeSafeMargin;
+            float x = HudViewport.Width - w - HudEdgeSafeMargin;
             float y = HudEdgeSafeMargin;
 
             if (_activeEvent != RunEventKind.None && _eventTimer > 0f)

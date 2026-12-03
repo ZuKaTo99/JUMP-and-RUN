@@ -22,6 +22,7 @@ namespace JUMP_and_RUN
         private static readonly object _lock = new object();
 
         private static Dictionary<string, PlayerStats> _cache;
+        private static bool _loadedFromDisk;
         private static bool _dirty;
 
         private static readonly Timer _saveDebounce = new Timer();
@@ -32,18 +33,22 @@ namespace JUMP_and_RUN
             _saveDebounce.Tick += (_, __) =>
             {
                 _saveDebounce.Stop();
-                if (_dirty) SaveNow();
+                lock (_lock)
+                {
+                    if (_dirty) SaveNow();
+                    if (_dirty) _saveDebounce.Start();
+                }
             };
         }
 
         private static string FolderPath =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JUMP_and_RUN");
+            Path.Combine(GameStorage.LocalAppData, "JUMP_and_RUN");
 
         private static string FilePath => Path.Combine(FolderPath, "player_stats.txt");
 
         public static string NormalizeName(string name)
         {
-            string n = (name ?? "").Trim();
+            string n = new string((name ?? "").Select(c => char.IsWhiteSpace(c) || char.IsControl(c) ? ' ' : c).ToArray()).Trim();
             if (string.IsNullOrWhiteSpace(n)) n = "Spieler";
 
             // einfache Normalisierung: gleiche Namen -> gleiche Stats (egal Groß/Klein + extra Spaces)
@@ -90,7 +95,7 @@ namespace JUMP_and_RUN
             }
             catch
             {
-                // ignorieren (wir wollen niemals wegen Stats crashen)
+                return null;
             }
 
             return dict;
@@ -98,9 +103,40 @@ namespace JUMP_and_RUN
 
         private static void EnsureLoaded_NoLock()
         {
-            if (_cache != null) return;
-            _cache = LoadAll_NoLock();
+            if (_loadedFromDisk && _cache != null) return;
+
+            var loaded = LoadAll_NoLock();
+            if (loaded == null)
+            {
+                if (_cache == null) _cache = new Dictionary<string, PlayerStats>(StringComparer.OrdinalIgnoreCase);
+                return;
+            }
+
+            // Bis zum ersten erfolgreichen Lesen enthält der Cache nur neue Änderungen.
+            if (_cache != null)
+            {
+                foreach (var pending in _cache)
+                {
+                    if (!loaded.TryGetValue(pending.Key, out PlayerStats stats))
+                        loaded[pending.Key] = pending.Value;
+                    else
+                    {
+                        stats.Name = pending.Value.Name;
+                        stats.CoinsLifetime = AddCounter(stats.CoinsLifetime, pending.Value.CoinsLifetime);
+                        stats.DeathsLifetime = AddCounter(stats.DeathsLifetime, pending.Value.DeathsLifetime);
+                        stats.MetersLifetime = AddDistance(stats.MetersLifetime, pending.Value.MetersLifetime);
+                    }
+                }
+            }
+            _cache = loaded;
+            _loadedFromDisk = true;
         }
+
+        private static long AddCounter(long current, long amount)
+            => amount > long.MaxValue - current ? long.MaxValue : current + amount;
+
+        private static float AddDistance(float current, float amount)
+            => Math.Min(float.MaxValue, current + amount);
 
         public static PlayerStats Get(string name)
         {
@@ -121,8 +157,11 @@ namespace JUMP_and_RUN
                 else
                 {
                     // Name aktualisieren, falls jemand später andere Groß/Klein-Schreibung nutzt
-                    if (!string.IsNullOrWhiteSpace(display))
+                    if (stats.Name != display)
+                    {
                         stats.Name = display;
+                        MarkDirty_NoLock();
+                    }
                 }
 
                 return new PlayerStats
@@ -215,9 +254,7 @@ namespace JUMP_and_RUN
 
                 stats.Name = display;
 
-                long next = stats.CoinsLifetime + amount;
-                if (next < 0) next = 0;
-                stats.CoinsLifetime = next;
+                stats.CoinsLifetime = AddCounter(stats.CoinsLifetime, amount);
 
                 MarkDirty_NoLock();
             }
@@ -243,9 +280,7 @@ namespace JUMP_and_RUN
 
                 stats.Name = display;
 
-                long next = stats.DeathsLifetime + amount;
-                if (next < 0) next = 0;
-                stats.DeathsLifetime = next;
+                stats.DeathsLifetime = AddCounter(stats.DeathsLifetime, amount);
 
                 MarkDirty_NoLock();
             }
@@ -253,7 +288,7 @@ namespace JUMP_and_RUN
 
         public static void AddMeters(string name, float meters)
         {
-            if (meters <= 0f) return;
+            if (meters <= 0f || float.IsNaN(meters) || float.IsInfinity(meters)) return;
 
             lock (_lock)
             {
@@ -271,9 +306,7 @@ namespace JUMP_and_RUN
 
                 stats.Name = display;
 
-                float next = stats.MetersLifetime + meters;
-                if (next < 0f) next = 0f;
-                stats.MetersLifetime = next;
+                stats.MetersLifetime = AddDistance(stats.MetersLifetime, meters);
 
                 MarkDirty_NoLock();
             }
@@ -301,31 +334,27 @@ namespace JUMP_and_RUN
                 Directory.CreateDirectory(FolderPath);
 
                 EnsureLoaded_NoLock();
+                if (!_loadedFromDisk) return;
 
                 var ordered = _cache.Values
                     .OrderByDescending(v => v.CoinsLifetime)
                     .ThenBy(v => v.Name, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
-                var sb = new StringBuilder();
-                sb.AppendLine("# name\tcoinsLifetime\tdeathsLifetime\tmetersLifetime");
+                var lines = new List<string> { "# name\tcoinsLifetime\tdeathsLifetime\tmetersLifetime" };
 
                 foreach (var s in ordered)
                 {
-                    string name = (s.Name ?? "Spieler").Replace('\t', ' ').Trim();
+                    string name = new string((s.Name ?? "Spieler").Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
                     if (string.IsNullOrWhiteSpace(name)) name = "Spieler";
 
-                    sb.Append(name);
-                    sb.Append('\t');
-                    sb.Append(s.CoinsLifetime.ToString(CultureInfo.InvariantCulture));
-                    sb.Append('\t');
-                    sb.Append(s.DeathsLifetime.ToString(CultureInfo.InvariantCulture));
-                    sb.Append('\t');
-                    sb.Append(s.MetersLifetime.ToString("0.00", CultureInfo.InvariantCulture));
-                    sb.AppendLine();
+                    lines.Add(string.Join("\t", name,
+                        s.CoinsLifetime.ToString(CultureInfo.InvariantCulture),
+                        s.DeathsLifetime.ToString(CultureInfo.InvariantCulture),
+                        s.MetersLifetime.ToString("R", CultureInfo.InvariantCulture)));
                 }
 
-                File.WriteAllText(FilePath, sb.ToString(), Encoding.UTF8);
+                PlayerProfiles.WriteAllLines(FilePath, lines);
 
                 _dirty = false;
             }
@@ -349,10 +378,10 @@ namespace JUMP_and_RUN
         private static float ParseFloat(string s)
         {
             if (float.TryParse((s ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float v))
-                return v;
+                return float.IsNaN(v) || float.IsInfinity(v) ? 0f : v;
 
             if (float.TryParse((s ?? "").Trim(), NumberStyles.Float, CultureInfo.GetCultureInfo("de-DE"), out v))
-                return v;
+                return float.IsNaN(v) || float.IsInfinity(v) ? 0f : v;
 
             return 0f;
         }

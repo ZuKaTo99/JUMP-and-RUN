@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -13,9 +13,10 @@ namespace JUMP_and_RUN
         private void UpdateGame(float dt)
         {
             AutoRunner = AppSettings.AutoRun;
+            RunEventKind finishedEvent = RunEventKind.None;
 
             _bgTime += dt;
-            if (lavaEnabled) _lavaTime += dt;
+            _lavaTime += dt;
 
             // kleine HUD/Overlay Timer
             if (_toastTimer > 0f) { _toastTimer -= dt; if (_toastTimer < 0f) _toastTimer = 0f; }
@@ -23,7 +24,8 @@ namespace JUMP_and_RUN
 
             // PowerUp-Timer
             if (_magnetTimer > 0f) { _magnetTimer -= dt; if (_magnetTimer < 0f) _magnetTimer = 0f; }
-            if (_scoreX2Timer > 0f) { _scoreX2Timer -= dt; if (_scoreX2Timer < 0f) _scoreX2Timer = 0f; }
+            float scoreX2Time = Math.Min(_scoreX2Timer, dt);
+            _scoreX2Timer -= scoreX2Time;
 
             // Dash
             if (_dashCooldown > 0f) { _dashCooldown -= dt; if (_dashCooldown < 0f) _dashCooldown = 0f; }
@@ -35,15 +37,10 @@ namespace JUMP_and_RUN
                 _eventTimer -= dt;
                 if (_eventTimer <= 0f)
                 {
-                    var finished = _activeEvent;
-
+                    finishedEvent = _activeEvent;
                     _eventTimer = 0f;
-                    _activeEvent = RunEventKind.None;
                     _windVel = 0f;
                     _eventHazardsPending = 0;
-
-                    // Belohnung gibt es nur, wenn die komplette Phase ohne Tod überstanden wurde.
-                    FinishRunEvent(finished);
                 }
             }
 
@@ -86,16 +83,31 @@ namespace JUMP_and_RUN
             UpdateParticles(dt);
             UpdateFireballs(dt);
 
+            RectangleF playerBeforePlatforms = PlayerRect();
+            var carryingPlatform = _standingMovingPlatform;
+            _standingMovingPlatform = null;
             UpdateMovingPlatforms(dt);
 
-            if (_wasOnMovingLastFrame && _standingMovingIndex >= 0 && _standingMovingIndex < _movingPlatforms.Count)
+            if (carryingPlatform != null && onGround && _movingPlatforms.Contains(carryingPlatform)
+                && Math.Abs(playerBeforePlatforms.Bottom - (carryingPlatform.Rect.Top - carryingPlatform.LastDY)) <= 1f
+                && playerBeforePlatforms.Right > carryingPlatform.Rect.Left - carryingPlatform.LastDX
+                && playerBeforePlatforms.Left < carryingPlatform.Rect.Right - carryingPlatform.LastDX)
             {
-                var mp = _movingPlatforms[_standingMovingIndex];
-                playerX += mp.LastDX;
-                playerY += mp.LastDY;
+                playerX += carryingPlatform.LastDX;
+                ResolveCollisionsX(carryingPlatform.LastDX, carryingPlatform);
+
+                float beforeCarryY = playerY;
+                playerY += carryingPlatform.LastDY;
+                if (carryingPlatform.LastDY != 0f)
+                    ResolveCollisionsY(beforeCarryY, carryingPlatform.LastDY, carryingPlatform);
+
+                if (IsPlayerCrushedBy(carryingPlatform.Rect))
+                    pendingGameOver = true;
             }
-            _wasOnMovingLastFrame = false;
-            _standingMovingIndex = -1;
+            else
+                carryingPlatform = null;
+
+            ResolveMovingPlatformPushes(playerBeforePlatforms, carryingPlatform);
 
             UpdateFallingPlatforms(dt);
             UpdateHazards(dt);
@@ -177,6 +189,7 @@ namespace JUMP_and_RUN
                 if (onGround || coyoteTimer > 0f)
                 {
                     velY = -JumpImpulse;
+                    GameAudio.Play(GameSound.Jump);
                     onGround = false;
                     coyoteTimer = 0f;
 
@@ -189,6 +202,7 @@ namespace JUMP_and_RUN
                 {
                     airJumpsLeft--;
                     velY = -DoubleJumpImpulse;
+                    GameAudio.Play(GameSound.Jump);
 
                     SpawnBurst(playerX + playerW * 0.5f, playerY + playerH * 0.6f, 12, 45f, 160f, Color.FromArgb(220, 255, 255, 255));
                     jumpBufferTimer = 0f;
@@ -213,12 +227,13 @@ namespace JUMP_and_RUN
 
             // X
             playerX += movementVelX * dt;
-            ResolveCollisionsX(movementVelX);
+            if (ResolveCollisionsX(movementVelX))
+                velX = 0f;
 
             // Y
             playerY += velY * dt;
             onGround = false;
-            ResolveCollisionsY(prevY);
+            ResolveCollisionsY(prevY, velY * dt);
 
             if (!onGround)
                 TrySnapToGround();
@@ -255,104 +270,22 @@ namespace JUMP_and_RUN
             if (_speedTier < 0) _speedTier = 0;
             if (_speedTier > 50) _speedTier = 50;
 
-            UpdateRunAchievements(metersNow);
-
-            // Score X2 Bonus (Extra-Teil separat rechnen)
-            float deltaMeters = metersNow - _lastMetersForX2;
-            if (deltaMeters < 0f) deltaMeters = 0f;
-
-            if (_scoreX2Timer > 0f)
-                _bonusScore += (int)(deltaMeters * 10f); // extra Meter-Punkte = 1x Basis
-
-            _lastMetersForX2 = metersNow;
-
-            // Score (Death-Staffel kumulativ: 100+200+400+...; darf negativ sein)
-            int meterScore = (int)(metersNow * 10f);
-            long deathPenaltyTotal = CalcDeathPenaltyTotal(deaths);
-
-            long raw =
-                (long)meterScore
-                + (long)coinsCollected * (CoinBaseScore + CoinExtraScore)
-                + (long)checkpointsReached * 500
-                + (long)_bonusScore
-                - deathPenaltyTotal;
-
-            if (raw > int.MaxValue) score = int.MaxValue;
-            else if (raw < int.MinValue) score = int.MinValue;
-            else score = (int)raw;
+            if (scoreX2Time > 0f)
+            {
+                // Ganze Distanzpunkte vergleichen, damit kleine Schritte zusammen Punkte ergeben.
+                float boostedMeters = Lerp(metersStart, metersNow, scoreX2Time / dt);
+                _bonusScore += DistanceScore(boostedMeters) - DistanceScore(metersStart);
+            }
 
             // Kamera
             float desiredCameraX = playerX - CameraOffsetX;
             if (desiredCameraX > cameraX) cameraX = desiredCameraX;
-            if (cameraX < 0) cameraX = 0;
 
             RebaseIfNeeded();
 
             SpawnPlatformsIfNeeded();
 
-            // Mega-Gap Safety-Net (jetzt korrekt, Ground ignoriert)
-            SafetyNet_MegaGapFix();
-
-            float keepBehindX = (_activeCheckpointId >= 0) ? (spawnX - 900f) : (cameraX - DespawnBehind);
-
-            for (int i = _platforms.Count - 1; i >= 1; i--)
-                if (_platforms[i].Right < cameraX - DespawnBehind && _platforms[i].Right < keepBehindX)
-                    _platforms.RemoveAt(i);
-
-            for (int i = _topPlatforms.Count - 1; i >= 0; i--)
-                if (_topPlatforms[i].Right < cameraX - DespawnBehind && _topPlatforms[i].Right < keepBehindX)
-                    _topPlatforms.RemoveAt(i);
-
-            for (int i = _topBonuses.Count - 1; i >= 0; i--)
-                if (_topBonuses[i].Rect.Right < cameraX - DespawnBehind && _topBonuses[i].Rect.Right < keepBehindX)
-                    _topBonuses.RemoveAt(i);
-
-            // Ice-Marker mit aufräumen, sonst wächst die Liste ewig (spätestens beim Rebase merkt man es)
-            for (int i = _icePlatforms.Count - 1; i >= 0; i--)
-            {
-                var p = _icePlatforms[i];
-                if (p.Right < cameraX - DespawnBehind && p.Right < keepBehindX)
-                {
-                    _icePlatformSet.Remove(p);
-                    _icePlatforms.RemoveAt(i);
-                }
-            }
-
-            for (int i = _fallingPlatforms.Count - 1; i >= 0; i--)
-                if (_fallingPlatforms[i].Rect.Right < cameraX - DespawnBehind && _fallingPlatforms[i].Rect.Right < keepBehindX)
-                    _fallingPlatforms.RemoveAt(i);
-
-            for (int i = _movingPlatforms.Count - 1; i >= 0; i--)
-                if (_movingPlatforms[i].Rect.Right < cameraX - DespawnBehind && _movingPlatforms[i].Rect.Right < keepBehindX)
-                    _movingPlatforms.RemoveAt(i);
-
-            for (int i = _hazards.Count - 1; i >= 0; i--)
-                if (_hazards[i].Rect.Right < cameraX - DespawnBehind && _hazards[i].Rect.Right < keepBehindX)
-                    _hazards.RemoveAt(i);
-
-            for (int i = _lasers.Count - 1; i >= 0; i--)
-                if (_lasers[i].Rect.Right < cameraX - DespawnBehind && _lasers[i].Rect.Right < keepBehindX)
-                    _lasers.RemoveAt(i);
-
-            for (int i = _stompers.Count - 1; i >= 0; i--)
-                if (_stompers[i].DownRect.Right < cameraX - DespawnBehind && _stompers[i].DownRect.Right < keepBehindX)
-                    _stompers.RemoveAt(i);
-
-            for (int i = _pads.Count - 1; i >= 0; i--)
-                if (_pads[i].Rect.Right < cameraX - DespawnBehind && _pads[i].Rect.Right < keepBehindX)
-                    _pads.RemoveAt(i);
-
-            for (int i = _coins.Count - 1; i >= 0; i--)
-                if (_coins[i].Right < cameraX - DespawnBehind && _coins[i].Right < keepBehindX)
-                    _coins.RemoveAt(i);
-
-            for (int i = _powerups.Count - 1; i >= 0; i--)
-                if (_powerups[i].Rect.Right < cameraX - DespawnBehind && _powerups[i].Rect.Right < keepBehindX)
-                    _powerups.RemoveAt(i);
-
-            for (int i = _checkpoints.Count - 1; i >= 0; i--)
-                if (_checkpoints[i].Rect.Right < cameraX - DespawnBehind && _checkpoints[i].Rect.Right < keepBehindX)
-                    _checkpoints.RemoveAt(i);
+            CleanupWorldBehindCamera();
 
             RectangleF hurt = PlayerHurtRect();
 
@@ -366,7 +299,8 @@ namespace JUMP_and_RUN
                 float r2 = MagnetRadius * MagnetRadius;
                 for (int i = 0; i < _coins.Count; i++)
                 {
-                    RectangleF c = _coins[i];
+                    var coin = _coins[i];
+                    RectangleF c = coin.Rect;
 
                     float cx = c.X + c.Width * 0.5f;
                     float cy = c.Y + c.Height * 0.5f;
@@ -380,12 +314,8 @@ namespace JUMP_and_RUN
                         float dist = (float)Math.Sqrt(dist2);
                         float step = MagnetPullSpeed * dt;
                         float t = Math.Min(1f, step / dist);
-                        _coins[i] = new RectangleF(
-                            c.X + dx * t,
-                            c.Y + dy * t,
-                            c.Width,
-                            c.Height
-                        );
+                        coin.Rect.Offset(dx * t, dy * t);
+                        _coins[i] = coin;
                     }
                 }
             }
@@ -397,36 +327,23 @@ namespace JUMP_and_RUN
                 if (!hurt.IntersectsWith(p.Rect)) continue;
 
                 _powerups.RemoveAt(i);
+                _checkpointSnapshot?.PowerUps.RemoveAll(savedPowerUp => savedPowerUp.Id == p.Id);
+                ActivatePowerUp(p.Kind, p.Kind == PowerUpKind.Magnet ? MagnetDuration : ScoreX2Duration);
 
                 if (p.Kind == PowerUpKind.Shield)
                 {
-                    _shieldActive = true;
-                    _shieldPickups++;
                     ShowToast("Shield aktiv (1 Hit frei)");
-
-                    UnlockAchievementIfReady(AchievementId.PickShield, _shieldPickups >= 1);
-                    UnlockAchievementIfReady(AchievementId.PickAllThree, _magnetPickups >= 1 && _shieldPickups >= 1 && _scoreX2Pickups >= 1);
                     SpawnBurst(p.Rect.X + p.Rect.Width / 2f, p.Rect.Y + p.Rect.Height / 2f, 18, 55f, 190f, Color.Cyan);
                 }
                 else if (p.Kind == PowerUpKind.Magnet)
                 {
-                    _magnetTimer = MagnetDuration;
-                    _magnetPickups++;
                     ShowToast("Coin Magnet (" + MagnetDuration.ToString("0") + "s)");
                     SpawnBurst(p.Rect.X + p.Rect.Width / 2f, p.Rect.Y + p.Rect.Height / 2f, 18, 55f, 190f, Color.FromArgb(140, 255, 80));
-
-                    UnlockAchievementIfReady(AchievementId.PickMagnet, _magnetPickups >= 1);
-                    UnlockAchievementIfReady(AchievementId.PickAllThree, _magnetPickups >= 1 && _shieldPickups >= 1 && _scoreX2Pickups >= 1);
                 }
                 else
                 {
-                    _scoreX2Timer = ScoreX2Duration;
-                    _scoreX2Pickups++;
                     ShowToast("Score x2 (" + ScoreX2Duration.ToString("0") + "s)");
                     SpawnBurst(p.Rect.X + p.Rect.Width / 2f, p.Rect.Y + p.Rect.Height / 2f, 18, 55f, 190f, Color.Orange);
-
-                    UnlockAchievementIfReady(AchievementId.PickScoreX2, _scoreX2Pickups >= 1);
-                    UnlockAchievementIfReady(AchievementId.PickAllThree, _magnetPickups >= 1 && _shieldPickups >= 1 && _scoreX2Pickups >= 1);
                 }
             }
 
@@ -437,10 +354,13 @@ namespace JUMP_and_RUN
                 if (!hurt.IntersectsWith(b.Rect)) continue;
 
                 _topBonuses.RemoveAt(i);
+                GameAudio.Play(GameSound.Coin);
+                _checkpointSnapshot?.TopBonuses.RemoveAll(savedBonus => savedBonus.Id == b.Id);
 
                 if (b.Coins > 0)
                 {
                     coinsCollected += b.Coins;
+                    _coinsPickedUpThisRun += b.Coins;
                     AppSettings.AddCoins(b.Coins);
                     PlayerStatsStore.AddCoins(AppSettings.PlayerName, b.Coins);
                 }
@@ -451,17 +371,17 @@ namespace JUMP_and_RUN
                 // optionaler Perk (nur Top-Route)
                 if (b.Perk == TopBonusPerk.Magnet)
                 {
-                    _magnetTimer = Math.Max(_magnetTimer, b.PerkDuration);
+                    ActivatePowerUp(PowerUpKind.Magnet, b.PerkDuration);
                     ShowToast($"Top-Route Bonus: +{b.Coins} Coins +{b.ScoreBonus} Score (Magnet)");
                 }
                 else if (b.Perk == TopBonusPerk.ScoreX2)
                 {
-                    _scoreX2Timer = Math.Max(_scoreX2Timer, b.PerkDuration);
+                    ActivatePowerUp(PowerUpKind.ScoreX2, b.PerkDuration);
                     ShowToast($"Top-Route Bonus: +{b.Coins} Coins +{b.ScoreBonus} Score (x2)");
                 }
                 else if (b.Perk == TopBonusPerk.Shield)
                 {
-                    _shieldActive = true;
+                    ActivatePowerUp(PowerUpKind.Shield, 0f);
                     ShowToast($"Top-Route Bonus: +{b.Coins} Coins +{b.ScoreBonus} Score (Shield)");
                 }
                 else
@@ -475,11 +395,15 @@ namespace JUMP_and_RUN
             // Coins einsammeln
             for (int i = _coins.Count - 1; i >= 0; i--)
             {
-                if (hurt.IntersectsWith(_coins[i]))
+                var coin = _coins[i];
+                var c = coin.Rect;
+                if (hurt.IntersectsWith(c))
                 {
-                    var c = _coins[i];
                     _coins.RemoveAt(i);
+                    GameAudio.Play(GameSound.Coin);
+                    _checkpointSnapshot?.Coins.RemoveAll(savedCoin => savedCoin.Id == coin.Id);
                     coinsCollected++;
+                    _coinsPickedUpThisRun++;
                     AppSettings.AddCoins(1);
 
                     PlayerStatsStore.AddCoins(AppSettings.PlayerName, 1);
@@ -489,22 +413,6 @@ namespace JUMP_and_RUN
 
                     _coinComboTimer = CoinComboWindow;
                     if (_coinCombo > _bestCoinCombo) _bestCoinCombo = _coinCombo;
-
-                    // Achievements rund um Coins/Combos
-                    UnlockAchievementIfReady(AchievementId.Coins5, coinsCollected >= 5);
-                    UnlockAchievementIfReady(AchievementId.Coins10, coinsCollected >= 10);
-                    UnlockAchievementIfReady(AchievementId.Coins15, coinsCollected >= 15);
-                    UnlockAchievementIfReady(AchievementId.Coins20, coinsCollected >= 20);
-                    UnlockAchievementIfReady(AchievementId.Coins30, coinsCollected >= 30);
-                    UnlockAchievementIfReady(AchievementId.Coins40, coinsCollected >= 40);
-                    UnlockAchievementIfReady(AchievementId.Coins50, coinsCollected >= 50);
-
-                    UnlockAchievementIfReady(AchievementId.Combo3, _bestCoinCombo >= 3);
-                    UnlockAchievementIfReady(AchievementId.Combo5, _bestCoinCombo >= 5);
-                    UnlockAchievementIfReady(AchievementId.Combo8, _bestCoinCombo >= 8);
-                    UnlockAchievementIfReady(AchievementId.Combo10, _bestCoinCombo >= 10);
-                    UnlockAchievementIfReady(AchievementId.Combo12, _bestCoinCombo >= 12);
-                    UnlockAchievementIfReady(AchievementId.Combo15, _bestCoinCombo >= 15);
 
                     // Score x2: Coin bringt extra Basis-Punkte
                     if (_scoreX2Timer > 0f)
@@ -569,10 +477,13 @@ namespace JUMP_and_RUN
             RectangleF pr = PlayerRect();
             for (int i = 0; i < _checkpoints.Count; i++)
             {
-                if (onGround && pr.IntersectsWith(_checkpoints[i].Rect) && _activeCheckpointId != _checkpoints[i].Id)
+                var checkpoint = _checkpoints[i];
+                if (!pendingGameOver && onGround && checkpoint.Id > _activeCheckpointId && pr.IntersectsWith(checkpoint.Rect)
+                    && Math.Abs(pr.Bottom - checkpoint.Rect.Bottom) < 1f)
                 {
-                    _activeCheckpointId = _checkpoints[i].Id;
+                    _activeCheckpointId = checkpoint.Id;
                     checkpointsReached++;
+                    GameAudio.Play(GameSound.Checkpoint);
 
                     // Streak ohne Tod
                     _checkpointStreak++;
@@ -587,17 +498,25 @@ namespace JUMP_and_RUN
                     UnlockAchievementIfReady(AchievementId.CheckpointStreak5, _checkpointStreak >= 5);
                     UnlockAchievementIfReady(AchievementId.CheckpointStreak8, _checkpointStreak >= 8);
 
-                    SetSpawnToSafePlatformUnderPlayer();
+                    spawnX = checkpoint.Rect.Left + (checkpoint.Rect.Width - playerW) * 0.5f;
+                    spawnY = checkpoint.Rect.Bottom - playerH;
                     CaptureCheckpointSnapshot();
                 }
             }
-            if (playerY > ClientSize.Height + 260f)
+            if (playerY + playerH >= _platforms[0].Top)
                 pendingGameOver = true;
+
+            if (finishedEvent != RunEventKind.None)
+            {
+                _activeEvent = RunEventKind.None;
+                if (!pendingGameOver)
+                    FinishRunEvent(finishedEvent);
+            }
+
+            UpdateRunProgress();
 
             if (pendingGameOver)
                 HandleDeath();
-
-            UpdateRunMissions(CurrentRunMeters());
 
             UpdateTrail(dt);
             SpawnTrail(dt);
@@ -606,9 +525,6 @@ namespace JUMP_and_RUN
 
         private void UpdateMovingPlatforms(float dt)
         {
-            float groundTop = ClientSize.Height - GroundHeight;
-            float maxAllowedTop = groundTop - 75f;
-
             for (int i = 0; i < _movingPlatforms.Count; i++)
             {
                 var mp = _movingPlatforms[i];
@@ -626,9 +542,6 @@ namespace JUMP_and_RUN
                 }
                 else
                 {
-                    if (mp.MaxY > maxAllowedTop) mp.MaxY = maxAllowedTop;
-                    if (mp.MinY > mp.MaxY) mp.MinY = mp.MaxY;
-
                     float ny = mp.Rect.Y + (mp.Dir * mp.Speed * dt);
                     if (ny < mp.MinY) { ny = mp.MinY; mp.Dir = 1; }
                     else if (ny > mp.MaxY) { ny = mp.MaxY; mp.Dir = -1; }
@@ -636,6 +549,143 @@ namespace JUMP_and_RUN
                     mp.LastDY = ny - mp.Rect.Y;
                     mp.Rect = new RectangleF(mp.Rect.X, ny, mp.Rect.Width, mp.Rect.Height);
                 }
+            }
+        }
+
+        private void TriggerFallingPlatform(FallingPlatform platform)
+        {
+            if (platform.Triggered) return;
+
+            platform.Triggered = true;
+            var p = platform.Rect;
+            SpawnBurst(p.X + p.Width * 0.5f, p.Y, 12, 40f, 140f, Color.SaddleBrown);
+        }
+
+        private void CleanupWorldBehindCamera()
+        {
+            float despawnX = cameraX - DespawnBehind;
+
+            for (int i = _platforms.Count - 1; i >= 1; i--)
+                if (_platforms[i].Right < despawnX)
+                    _platforms.RemoveAt(i);
+
+            for (int i = _topPlatforms.Count - 1; i >= 0; i--)
+                if (_topPlatforms[i].Right < despawnX)
+                    _topPlatforms.RemoveAt(i);
+
+            for (int i = _topBonuses.Count - 1; i >= 0; i--)
+                if (_topBonuses[i].Rect.Right < despawnX)
+                    _topBonuses.RemoveAt(i);
+
+            // Ice-Marker mit aufräumen, sonst wächst die Liste ewig (spätestens beim Rebase merkt man es)
+            for (int i = _icePlatforms.Count - 1; i >= 0; i--)
+            {
+                var p = _icePlatforms[i];
+                if (p.Right < despawnX)
+                {
+                    _icePlatformSet.Remove(p);
+                    _icePlatforms.RemoveAt(i);
+                }
+            }
+
+            for (int i = _fallingPlatforms.Count - 1; i >= 0; i--)
+                if (_fallingPlatforms[i].Rect.Right < despawnX)
+                    _fallingPlatforms.RemoveAt(i);
+
+            for (int i = _movingPlatforms.Count - 1; i >= 0; i--)
+                if (_movingPlatforms[i].Rect.Right < despawnX)
+                    _movingPlatforms.RemoveAt(i);
+
+            for (int i = _hazards.Count - 1; i >= 0; i--)
+                if (_hazards[i].Rect.Right < despawnX)
+                    _hazards.RemoveAt(i);
+
+            for (int i = _lasers.Count - 1; i >= 0; i--)
+                if (_lasers[i].Rect.Right < despawnX)
+                    _lasers.RemoveAt(i);
+
+            for (int i = _stompers.Count - 1; i >= 0; i--)
+                if (_stompers[i].DownRect.Right < despawnX)
+                    _stompers.RemoveAt(i);
+
+            for (int i = _pads.Count - 1; i >= 0; i--)
+                if (_pads[i].Rect.Right < despawnX)
+                    _pads.RemoveAt(i);
+
+            for (int i = _coins.Count - 1; i >= 0; i--)
+                if (_coins[i].Rect.Right < despawnX)
+                    _coins.RemoveAt(i);
+
+            for (int i = _powerups.Count - 1; i >= 0; i--)
+                if (_powerups[i].Rect.Right < despawnX)
+                    _powerups.RemoveAt(i);
+
+            for (int i = _checkpoints.Count - 1; i >= 0; i--)
+                if (_checkpoints[i].Rect.Right < despawnX)
+                    _checkpoints.RemoveAt(i);
+        }
+
+        private bool IsPlayerCrushedBy(RectangleF platform)
+        {
+            RectangleF player = PlayerRect();
+            // Aufliegende Füße können nach Resize oder Bewegung um wenige Float-Bits überlappen.
+            const float contactTolerance = 0.01f;
+            return Math.Min(player.Right, platform.Right) - Math.Max(player.Left, platform.Left) > contactTolerance
+                && Math.Min(player.Bottom, platform.Bottom) - Math.Max(player.Top, platform.Top) > contactTolerance;
+        }
+
+        private void ResolveMovingPlatformPushes(RectangleF previousPlayer, MovingPlatform carryingPlatform)
+        {
+            foreach (var platform in _movingPlatforms)
+            {
+                if (platform == carryingPlatform || !PlayerRect().IntersectsWith(platform.Rect)) continue;
+
+                RectangleF before = platform.Rect;
+                before.Offset(-platform.LastDX, -platform.LastDY);
+                RectangleF player = PlayerRect();
+                bool pushed = false;
+
+                if (player.Bottom > platform.Rect.Top + 8f && player.Top < platform.Rect.Bottom - 8f)
+                {
+                    float previousX = playerX;
+                    if (platform.LastDX > 0f && previousPlayer.Left >= before.Right - 0.01f)
+                        playerX = platform.Rect.Right;
+                    else if (platform.LastDX < 0f && previousPlayer.Right <= before.Left + 0.01f)
+                        playerX = platform.Rect.Left - playerW;
+
+                    if (playerX != previousX)
+                    {
+                        ResolveCollisionsX(playerX - previousX, platform);
+                        pushed = true;
+                    }
+                }
+
+                if (PlayerRect().IntersectsWith(platform.Rect))
+                {
+                    float previousY = playerY;
+                    if (platform.LastDY < 0f && previousPlayer.Bottom <= before.Top + 0.01f)
+                    {
+                        playerY = platform.Rect.Top - playerH;
+                        ResolveCollisionsY(previousY, playerY - previousY, platform);
+                        onGround = true;
+                        velY = 0f;
+                        _onIce = false;
+                        airJumpsLeft = MaxAirJumps;
+                        _airDashesLeft = 1;
+                        _standingMovingPlatform = platform;
+                        pushed = true;
+                    }
+                    else if (platform.LastDY > 0f && previousPlayer.Top >= before.Bottom - 0.01f)
+                    {
+                        playerY = platform.Rect.Bottom;
+                        onGround = false;
+                        ResolveCollisionsY(previousY, playerY - previousY, platform);
+                        pushed = true;
+                    }
+                }
+
+                if (pushed && IsPlayerCrushedBy(platform.Rect))
+                    pendingGameOver = true;
             }
         }
 
@@ -735,57 +785,62 @@ namespace JUMP_and_RUN
 
         private void UpdateLasers(float dt)
         {
-            for (int i = 0; i < _lasers.Count; i++)
+            foreach (var laser in _lasers)
             {
-                var l = _lasers[i];
-                l.Timer += dt;
-
-                if (l.IsOn)
-                {
-                    if (l.Timer >= l.OnTime) { l.IsOn = false; l.Timer = 0f; }
-                }
-                else
-                {
-                    if (l.Timer >= l.OffTime) { l.IsOn = true; l.Timer = 0f; }
-                }
+                double off = Math.Max(0.001f, laser.OffTime);
+                double on = Math.Max(0.001f, laser.OnTime);
+                // Restzeit behalten, auch wenn ein Schritt mehrere Schaltpunkte überschreitet.
+                double elapsed = ((laser.IsOn ? off : 0d) + laser.Timer + Math.Max(0f, dt)) % (off + on);
+                laser.IsOn = elapsed >= off;
+                laser.Timer = (float)(laser.IsOn ? elapsed - off : elapsed);
             }
         }
 
         private void UpdateStompers(float dt)
         {
-            for (int i = 0; i < _stompers.Count; i++)
+            foreach (var stomper in _stompers)
             {
-                var s = _stompers[i];
-                s.Timer += dt;
+                double up = Math.Max(0.001f, stomper.UpWait);
+                double drop = Math.Max(0.001f, stomper.DropTime);
+                double down = Math.Max(0.001f, stomper.DownWait);
+                double rise = Math.Max(0.001f, stomper.RiseTime);
+                double elapsed = (double)stomper.Timer + Math.Max(0f, dt);
+                if (stomper.State == StomperState.Dropping) elapsed += up;
+                else if (stomper.State == StomperState.DownWait) elapsed += up + drop;
+                else if (stomper.State == StomperState.Rising) elapsed += up + drop + down;
+                elapsed %= up + drop + down + rise;
 
-                if (s.State == StomperState.UpWait)
+                float y;
+                if (elapsed < up)
                 {
-                    if (s.Timer >= s.UpWait) { s.State = StomperState.Dropping; s.Timer = 0f; }
+                    stomper.State = StomperState.UpWait;
+                    stomper.Timer = (float)elapsed;
+                    stomper.Rect = stomper.UpRect;
+                    continue;
                 }
-                else if (s.State == StomperState.Dropping)
+                elapsed -= up;
+                if (elapsed < drop)
                 {
-                    float t = s.Timer / s.DropTime;
-                    if (t >= 1f) { s.Rect = s.DownRect; s.State = StomperState.DownWait; s.Timer = 0f; }
-                    else
-                    {
-                        float y = Lerp(s.UpRect.Y, s.DownRect.Y, t);
-                        s.Rect = new RectangleF(s.Rect.X, y, s.Rect.Width, s.Rect.Height);
-                    }
-                }
-                else if (s.State == StomperState.DownWait)
-                {
-                    if (s.Timer >= s.DownWait) { s.State = StomperState.Rising; s.Timer = 0f; }
+                    stomper.State = StomperState.Dropping;
+                    stomper.Timer = (float)elapsed;
+                    y = Lerp(stomper.UpRect.Y, stomper.DownRect.Y, (float)(elapsed / drop));
                 }
                 else
                 {
-                    float t = s.Timer / s.RiseTime;
-                    if (t >= 1f) { s.Rect = s.UpRect; s.State = StomperState.UpWait; s.Timer = 0f; }
-                    else
+                    elapsed -= drop;
+                    if (elapsed < down)
                     {
-                        float y = Lerp(s.DownRect.Y, s.UpRect.Y, t);
-                        s.Rect = new RectangleF(s.Rect.X, y, s.Rect.Width, s.Rect.Height);
+                        stomper.State = StomperState.DownWait;
+                        stomper.Timer = (float)elapsed;
+                        stomper.Rect = stomper.DownRect;
+                        continue;
                     }
+                    elapsed -= down;
+                    stomper.State = StomperState.Rising;
+                    stomper.Timer = (float)elapsed;
+                    y = Lerp(stomper.DownRect.Y, stomper.UpRect.Y, (float)(elapsed / rise));
                 }
+                stomper.Rect = new RectangleF(stomper.UpRect.X, y, stomper.UpRect.Width, stomper.UpRect.Height);
             }
         }
         private Particle RentParticle()
@@ -844,8 +899,8 @@ namespace JUMP_and_RUN
         {
             for (int i = 0; i < count; i++)
             {
-                double a = _rng.NextDouble() * Math.PI * 2.0;
-                float sp = Rand(speedMin, speedMax);
+                double a = _visualRng.NextDouble() * Math.PI * 2.0;
+                float sp = VisualRand(speedMin, speedMax);
 
                 float vx = (float)Math.Cos(a) * sp;
                 float vy = (float)Math.Sin(a) * sp;
@@ -855,8 +910,8 @@ namespace JUMP_and_RUN
                 p.Y = worldY;
                 p.VX = vx;
                 p.VY = vy;
-                p.Life = Rand(0.35f, 0.85f);
-                p.Size = Rand(2.0f, 5.0f);
+                p.Life = VisualRand(0.35f, 0.85f);
+                p.Size = VisualRand(2.0f, 5.0f);
                 p.Color = color;
                 _particles.Add(p);
             }
@@ -873,7 +928,7 @@ namespace JUMP_and_RUN
 
         private void SpawnTrail(float dt)
         {
-            if (_rng.NextDouble() > 0.55) return;
+            if (_visualRng.NextDouble() > 0.55) return;
 
             float x = playerX + 6f;
             float y = playerY + playerH * 0.5f;
@@ -881,10 +936,10 @@ namespace JUMP_and_RUN
             var p = RentParticle();
             p.X = x;
             p.Y = y;
-            p.VX = Rand(-40f, -120f);
-            p.VY = Rand(-30f, 30f);
-            p.Life = Rand(0.20f, 0.45f);
-            p.Size = Rand(1.5f, 3.2f);
+            p.VX = VisualRand(-40f, -120f);
+            p.VY = VisualRand(-30f, 30f);
+            p.Life = VisualRand(0.20f, 0.45f);
+            p.Size = VisualRand(1.5f, 3.2f);
             p.Color = Color.FromArgb(160, 90, 170, 255);
             _particles.Add(p);
 
@@ -921,13 +976,6 @@ namespace JUMP_and_RUN
 
         private void UpdateFireballs(float dt)
         {
-            if (!lavaEnabled)
-            {
-                ClearFireballs();
-                _fireballTimer = 0f;
-                return;
-            }
-
             _fireballTimer += dt;
 
             // kräftiger, etwas häufiger, random im View
@@ -937,20 +985,20 @@ namespace JUMP_and_RUN
             if (_fireballTimer >= want)
             {
                 _fireballTimer = 0f;
-                _nextFireballIn = Rand(0.35f, 0.80f);
+                _nextFireballIn = VisualRand(0.35f, 0.80f);
 
                 float groundTop = ClientSize.Height - GroundHeight;
 
-                float x = cameraX + Rand(-140f, ClientSize.Width + 140f);
-                float y = groundTop + Rand(6f, GroundHeight - 8f);
+                float x = cameraX + VisualRand(-140f, ClientSize.Width + 140f);
+                float y = groundTop + VisualRand(6f, GroundHeight - 8f);
 
                 var f = RentFireball();
                 f.X = x;
                 f.Y = y;
-                f.VX = Rand(-45f, 45f);
-                f.VY = -Rand(600f, 980f);
-                f.Life = Rand(1.05f, 1.65f);
-                f.Size = Rand(10f, 18f);
+                f.VX = VisualRand(-45f, 45f);
+                f.VY = -VisualRand(600f, 980f);
+                f.Life = VisualRand(1.05f, 1.65f);
+                f.Size = VisualRand(10f, 18f);
                 _fireballs.Add(f);
 
                 if (_fireballs.Count > 55)
@@ -980,11 +1028,13 @@ namespace JUMP_and_RUN
             }
         }
 
-        private void ResolveCollisionsX(float movementVelX)
+        private bool ResolveCollisionsX(float movementVelX, MovingPlatform ignoredPlatform = null)
         {
+            if (movementVelX == 0f) return false;
+            bool blocked = false;
             RectangleF r = PlayerRect();
 
-            for (int i = 0; i < _platforms.Count; i++)
+            for (int i = 1; i < _platforms.Count; i++)
             {
                 var p = _platforms[i];
                 if (!r.IntersectsWith(p)) continue;
@@ -992,19 +1042,7 @@ namespace JUMP_and_RUN
                 if (movementVelX > 0f) playerX = p.Left - playerW;
                 else if (movementVelX < 0f) playerX = p.Right;
 
-                velX = 0f;
-                r = PlayerRect();
-            }
-
-            for (int i = 0; i < _topPlatforms.Count; i++)
-            {
-                var p = _topPlatforms[i];
-                if (!r.IntersectsWith(p)) continue;
-
-                if (movementVelX > 0f) playerX = p.Left - playerW;
-                else if (movementVelX < 0f) playerX = p.Right;
-
-                velX = 0f;
+                blocked = true;
                 r = PlayerRect();
             }
 
@@ -1016,12 +1054,13 @@ namespace JUMP_and_RUN
                 if (movementVelX > 0f) playerX = p.Left - playerW;
                 else if (movementVelX < 0f) playerX = p.Right;
 
-                velX = 0f;
+                blocked = true;
                 r = PlayerRect();
             }
 
             for (int i = 0; i < _movingPlatforms.Count; i++)
             {
+                if (_movingPlatforms[i] == ignoredPlatform) continue;
                 var p = _movingPlatforms[i].Rect;
                 if (!r.IntersectsWith(p)) continue;
 
@@ -1031,9 +1070,10 @@ namespace JUMP_and_RUN
                 if (movementVelX > 0f) playerX = p.Left - playerW;
                 else if (movementVelX < 0f) playerX = p.Right;
 
-                velX = 0f;
+                blocked = true;
                 r = PlayerRect();
             }
+            return blocked;
         }
 
         private bool TrySnapToGround()
@@ -1044,30 +1084,32 @@ namespace JUMP_and_RUN
 
             RectangleF r = PlayerRect();
 
-            for (int i = 0; i < _platforms.Count; i++)
+            for (int i = 1; i < _platforms.Count; i++)
             {
-                bool isBasePlatform = (i == 0);
-                bool isIce = !isBasePlatform && IsIcePlatform(_platforms[i]);
-                if (TrySnapToPlatform(r, _platforms[i], isBasePlatform, isIce, false, -1))
+                if (TrySnapToPlatform(r, _platforms[i], IsIcePlatform(_platforms[i])))
                     return true;
             }
 
             for (int i = 0; i < _topPlatforms.Count; i++)
-                if (TrySnapToPlatform(r, _topPlatforms[i], false, false, false, -1))
+                if (TrySnapToPlatform(r, _topPlatforms[i], false))
                     return true;
 
             for (int i = 0; i < _fallingPlatforms.Count; i++)
-                if (TrySnapToPlatform(r, _fallingPlatforms[i].Rect, false, false, false, -1))
-                    return true;
+            {
+                var platform = _fallingPlatforms[i];
+                if (!TrySnapToPlatform(r, platform.Rect, false)) continue;
+                TriggerFallingPlatform(platform);
+                return true;
+            }
 
             for (int i = 0; i < _movingPlatforms.Count; i++)
-                if (TrySnapToPlatform(r, _movingPlatforms[i].Rect, false, false, true, i))
+                if (TrySnapToPlatform(r, _movingPlatforms[i].Rect, false, _movingPlatforms[i]))
                     return true;
 
             return false;
         }
 
-        private bool TrySnapToPlatform(RectangleF playerRect, RectangleF platformRect, bool isBasePlatform, bool isIce, bool isMovingPlatform, int movingIndex)
+        private bool TrySnapToPlatform(RectangleF playerRect, RectangleF platformRect, bool isIce, MovingPlatform movingPlatform = null)
         {
             float overlapLeft = Math.Max(playerRect.Left + 10f, platformRect.Left);
             float overlapRight = Math.Min(playerRect.Right - 10f, platformRect.Right);
@@ -1083,25 +1125,12 @@ namespace JUMP_and_RUN
             _airDashesLeft = 1;
             airJumpsLeft = MaxAirJumps;
 
-            if (isMovingPlatform)
-            {
-                _wasOnMovingLastFrame = true;
-                _standingMovingIndex = movingIndex;
-            }
-
-            if (isBasePlatform)
-            {
-                if (lavaEnabled) pendingGameOver = true;
-            }
-            else
-            {
-                lavaEnabled = true;
-            }
+            _standingMovingPlatform = movingPlatform;
 
             return true;
         }
 
-        private void ResolveCollisionsY(float prevY)
+        private void ResolveCollisionsY(float prevY, float movementY, MovingPlatform ignoredPlatform = null)
         {
             RectangleF r = PlayerRect();
             _onIce = false;
@@ -1109,75 +1138,53 @@ namespace JUMP_and_RUN
             float prevTop = prevY;
             float prevBottom = prevY + playerH;
 
-            for (int i = 0; i < _platforms.Count; i++)
+            for (int i = 1; i < _platforms.Count; i++)
             {
                 var p = _platforms[i];
                 if (!r.IntersectsWith(p)) continue;
 
-                if (velY > 0)
+                if (movementY > 0)
                 {
                     if (prevBottom <= p.Top + 10f)
                     {
                         playerY = p.Top - playerH;
                         velY = 0f;
+                        movementY = 0f;
                         onGround = true;
                         _airDashesLeft = 1;
-                        if (i != 0) _onIce = IsIcePlatform(p);
+                        _onIce = IsIcePlatform(p);
 
                         airJumpsLeft = MaxAirJumps;
-
-                        if (i == 0)
-                        {
-                            if (lavaEnabled) pendingGameOver = true;
-                        }
-                        else
-                        {
-                            lavaEnabled = true;
-                        }
                     }
                 }
-                else if (velY < 0)
+                else if (movementY < 0)
                 {
                     if (prevTop >= p.Bottom - 10f)
                     {
                         playerY = p.Bottom;
                         velY = 0f;
+                        movementY = 0f;
                     }
                 }
 
                 r = PlayerRect();
             }
 
-            // Upper Route - Plattformen (Y) - OK
-            for (int i = 0; i < _topPlatforms.Count; i++)
+            // Die obere Route ist von unten und von der Seite durchlässig.
+            for (int i = 0; movementY > 0f && i < _topPlatforms.Count; i++)
             {
                 var p = _topPlatforms[i];
-                if (!r.IntersectsWith(p)) continue;
+                if (prevBottom > p.Top || r.Bottom < p.Top || r.Right <= p.Left || r.Left >= p.Right)
+                    continue;
 
-                if (velY > 0)
-                {
-                    if (prevBottom <= p.Top + 10f)
-                    {
-                        playerY = p.Top - playerH;
-                        velY = 0f;
-                        onGround = true;
-                        _airDashesLeft = 1;
-                        airJumpsLeft = MaxAirJumps;
-                        lavaEnabled = true;
-                    }
-                }
-                else if (velY < 0)
-                {
-                    if (prevTop >= p.Bottom - 10f)
-                    {
-                        playerY = p.Bottom;
-                        velY = 0f;
-                    }
-                }
-
+                playerY = p.Top - playerH;
+                velY = 0f;
+                movementY = 0f;
+                onGround = true;
+                _airDashesLeft = 1;
+                airJumpsLeft = MaxAirJumps;
                 r = PlayerRect();
             }
-
 
             for (int i = 0; i < _fallingPlatforms.Count; i++)
             {
@@ -1185,35 +1192,29 @@ namespace JUMP_and_RUN
                 var p = fp.Rect;
                 if (!r.IntersectsWith(p)) continue;
 
-                if (velY > 0)
+                if (movementY > 0)
                 {
                     if (prevBottom <= p.Top + 10f)
                     {
                         playerY = p.Top - playerH;
                         velY = 0f;
+                        movementY = 0f;
                         onGround = true;
                         _airDashesLeft = 1;
                         _onIce = false;
 
                         airJumpsLeft = MaxAirJumps;
-                        lavaEnabled = true;
 
-                        if (!fp.Triggered)
-                        {
-                            fp.Triggered = true;
-                            fp.Timer = 0f;
-                            fp.VelY = 0f;
-
-                            SpawnBurst(p.X + p.Width * 0.5f, p.Y, 12, 40f, 140f, Color.SaddleBrown);
-                        }
+                        TriggerFallingPlatform(fp);
                     }
                 }
-                else if (velY < 0)
+                else if (movementY < 0)
                 {
                     if (prevTop >= p.Bottom - 10f)
                     {
                         playerY = p.Bottom;
                         velY = 0f;
+                        movementY = 0f;
                     }
                 }
 
@@ -1222,31 +1223,33 @@ namespace JUMP_and_RUN
 
             for (int i = 0; i < _movingPlatforms.Count; i++)
             {
+                if (_movingPlatforms[i] == ignoredPlatform) continue;
                 var mp = _movingPlatforms[i];
                 var p = mp.Rect;
                 if (!r.IntersectsWith(p)) continue;
 
-                if (velY > 0)
+                if (movementY > 0)
                 {
                     if (prevBottom <= p.Top + 12f)
                     {
                         playerY = p.Top - playerH;
                         velY = 0f;
+                        movementY = 0f;
                         onGround = true;
 
                         airJumpsLeft = MaxAirJumps;
-                        lavaEnabled = true;
 
-                        _wasOnMovingLastFrame = true;
-                        _standingMovingIndex = i;
+                        _airDashesLeft = 1;
+                        _standingMovingPlatform = mp;
                     }
                 }
-                else if (velY < 0)
+                else if (movementY < 0)
                 {
                     if (prevTop >= p.Bottom - 12f)
                     {
                         playerY = p.Bottom;
                         velY = 0f;
+                        movementY = 0f;
                     }
                 }
 

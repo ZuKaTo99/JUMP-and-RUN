@@ -1,0 +1,94 @@
+Arbeitsstand – Fortsetzung am 03.12.2026
+
+Priorität
+Weiterhin zuerst Gameplay prüfen und Fehler beheben. Danach UI, Levelgestaltung
+und echte Grafik-Assets. Weitere Speicherverbesserungen bleiben zurückgestellt.
+
+In dieser Runde behoben
+- Hindernisse dürfen nicht mehr in der natürlichen Fallbahn hinter dem rechten
+  Ende einer oberen Plattform liegen. Berechnung berücksichtigt beide
+  Windrichtungen, Lauftempo, Spielerbreite und einen kurzen Landepuffer.
+- Schutz gilt in beiden Erzeugungsreihenfolgen: Hindernis nach oberem Weg und
+  oberer Weg nach bereits vorhandenem Hindernis.
+- Obere Plattformen meiden jetzt den vollständigen Bewegungsbereich fahrender
+  Plattformen, statt nur deren momentane Position zu prüfen.
+- Auslöser war unter anderem eine obere Route bei Seed 7, deren Rückweg zur
+  unteren Plattform direkt in den Bewegungsbereich einer Säge führte.
+
+Abgeschlossene feste Gameplay-Prüfungen
+- Die offene 50m-Erweiterung besteht in Normal und Hardcore: Landung vor Laser,
+  Coins, absichtlicher Fehlversuch, tatsächlicher Tod, Checkpoint-Respawn und
+  eingesammelte Münzen bleiben verbraucht.
+- 24 Rückwege von oberen Plattformen mit generierten Sägen bestanden:
+  zwei Seeds, zwei Geschwindigkeiten, beide Modi und drei Windrichtungen.
+- Neue Prüfung verhindert obere Plattformen im zukünftigen Fahrbereich einer
+  beweglichen Plattform, obwohl sich beide anfangs noch nicht berühren.
+- Final Debug --gameplay: 207549 Assertions, 20138 Hauptpfad-Verbindungen über
+  48 Seeds, 768 Hindernisfälle, 300000 Physikschritte; bestanden.
+- Final Release --gameplay: 203434 Assertions, 20061 Hauptpfad-Verbindungen über
+  48 Seeds, 768 Hindernisfälle, 300000 Physikschritte; bestanden.
+- Speicher- und Menütests wurden in dieser Runde nicht erneut ausgeführt.
+- Gerenderte Spielszenen kontrolliert; Footer-Meldungen verdecken die
+  Spielfigur und normalen Landeflächen in den angesehenen Szenen nicht.
+
+Längere Eingabe-Diagnosen (keine bestandenen 600m-Regressionen)
+- Testspieler nutzt reguläre Eingabehandler und UpdateGame ohne Versetzen der
+  Figur oder Unverwundbarkeit. Zwölf Seeds, jeweils Normal und Hardcore.
+- Testspieler korrigiert: obere Plattformen werden berücksichtigt; kurz vor
+  einer Landung wird kein Stand auf der Plattform vorgetäuscht; dadurch wird
+  ein verfrühter Doppelsprung vermieden. Unterschiedliche Sprunglängen beim
+  Wiederholen; Stampfer-Fahrbereich wird früh erkannt, Dash bleibt am Boden.
+- Final Debug: alle 24 Läufe erreichen 600m, mit null oder einem Tod pro Lauf.
+- Final Release: 19 von 24 erreichen 600m, mit bis zu zwei Toden bei diesen Läufen.
+- Noch offen: Release Seed 17 in beiden Modi bei etwa 333m, Seed 607 Normal bei
+  etwa 379m und Seed 1234 in beiden Modi bei etwa 213m. Jeweils Abbruch nach
+  15 Versuchen. Steuerungsgrenzen des Testspielers und tatsächliche
+  Hindernis-/Phasenprobleme müssen noch sauber unterschieden werden.
+- Abbrüche allein sind kein Beleg für unpassierbare Strecken. Nicht behaupten,
+  alle längeren Release-Läufe oder das gesamte Spiel seien fehlerfrei.
+
+Sichtbarer Fenstertest
+- Aktuellen separaten LivePlaytest gebaut und gestartet. Bewegung und Sprünge
+  im echten Fenster beobachtet, ungefähr 17,6m erreicht, kein Tod.
+- Längeren verlässlichen Fenstertest nicht abgeschlossen, weil der Vordergrund
+  wieder durch parallele Arbeit in Visual Studio/Explorer belegt war.
+- Diesen Testhost anschließend mit Alt+F4 geschlossen. Leere Fensterliste für
+  LivePlaytest und beendeter Startprozess bestätigen das Schließen.
+- Keine nativen Checkpoint-, Coin- oder Respawn-Erfolge aus dieser Runde ableiten.
+
+Nächste Schritte
+1. Die oben genannten Release-Sequenzen gezielt anhand der letzten Traces,
+   Geometrie und Stampfer-/Hindernisphasen untersuchen. Nicht weiter nur die
+   pauschale 600m-Suche oder Sprungschwellen wiederholen. Konkrete sichere
+   Eingabefolgen mit Ankunft von der vorherigen Plattform prüfen.
+2. Einen längeren sichtbaren Lauf abschließen, wenn der Vordergrund für das
+   Spiel frei bleibt. Spielgefühl und Hörprobe sind noch nicht abgedeckt.
+3. Danach UI/Levelgestaltung und richtige Grafik-Assets angehen.
+
+Ergebnisse und aufgeräumte Ordner
+Alle bisherigen temporären jr-Ordner wurden nach
+Tests/TestResults/2026-12-03-gameplay verschoben. Keine davon mehr im Projektstamm.
+- Debug/Gameplay-Final/result.txt: letzter fester Debug-Test.
+- Release/Gameplay-Final/result.txt: letzter fester Release-Test.
+- Debug/Playthrough-Final/playthroughs.csv: 24/24 Ziele erreicht.
+- Release/Playthrough-Final/playthroughs.csv: 19/24 Ziele erreicht.
+- Dazu jeweils Traces, PNGs und Geometrieaufzeichnungen.
+- Debug/native-live-run.csv: aktueller sichtbarer Fenstertest.
+- PreviousNative und PreviousLive: ältere Testordner der vorherigen Runde.
+Die generierten bin/obj/host-obj-Ordner der aktuellen Debug-/Release-Prüfungen
+wurden nach dem Archivieren entfernt. Ergebnisse bleiben erhalten.
+
+Build-Hinweise
+MSBuild:
+C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe
+TEMP und TMP für Build-Prozesse auf einen beschreibbaren eigenen Ordner setzen,
+z.B. den vorhandenen Ordner:
+C:/Users/sakar.birkan/.codex/visualizations/2026/11/16/01a1e312-18f9-7641-b6d7-8c950c67d43a/jt-BOV86m
+Tests/RegressionTests.csproj bauen, frischen Ergebnisordner und --gameplay oder
+--playthrough angeben. OutDir und BaseIntermediateOutputPath bei separaten
+Builds absolut mit abschließendem Schrägstrich an MSBuild übergeben.
+Keine gespeicherten Test-Binärdateien aus PreviousNative für aktuelle Tests nutzen.
+
+Die vielen vorhandenen Änderungen stammen aus mehreren Arbeitsrunden.
+Nichts pauschal zurücksetzen und keine fremden Änderungen überschreiben.
+Version V5.6.9 und Theme-Wechsel alle 300m bleiben erhalten.

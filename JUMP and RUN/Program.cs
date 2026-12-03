@@ -12,7 +12,12 @@ namespace JUMP_and_RUN
             Application.SetCompatibleTextRenderingDefault(false);
 
             AppSettings.Load();
-            Application.ApplicationExit += (_, __) => AppSettings.Save();
+            Application.ApplicationExit += (_, __) =>
+            {
+                PlayerStatsStore.Flush();
+                AppSettings.Save();
+                GameAudio.Dispose();
+            };
 
             Application.Run(new LauncherForm());
         }

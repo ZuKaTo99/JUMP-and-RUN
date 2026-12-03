@@ -245,7 +245,9 @@ namespace JUMP_and_RUN
             if (res != DialogResult.Yes)
                 return;
 
-            HighscoreStore.DeleteByTicks(entry.TimeUtcTicks);
+            if (!HighscoreStore.DeleteEntry(entry))
+                MessageBox.Show(this, "Der Run konnte nicht gelöscht werden. Bitte lade die Bestenliste erneut und versuche es noch einmal.",
+                    "Eintrag löschen", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             Reload();
             FitColumns();
             ScrollToTopHard();
@@ -263,7 +265,9 @@ namespace JUMP_and_RUN
             if (res != DialogResult.Yes)
                 return;
 
-            HighscoreStore.Reset();
+            if (!HighscoreStore.Reset())
+                MessageBox.Show(this, "Die Bestenliste konnte nicht zurückgesetzt werden. Bitte versuche es erneut.",
+                    "Reset", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             Reload();
             FitColumns();
             ScrollToTopHard();

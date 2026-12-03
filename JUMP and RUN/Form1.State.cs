@@ -26,13 +26,12 @@ namespace JUMP_and_RUN
         {
             if (deathCount <= 0) return 0;
 
-            int shift = deathCount - 1;
+            if (deathCount >= 63) return long.MaxValue;
 
-            // Schutz gegen Overflow
-            if (shift >= 0 && shift < 62)
-                return ((long)DeathPenaltyBase) << shift;
-
-            return long.MaxValue / 4;
+            long multiplier = 1L << (deathCount - 1);
+            return multiplier > long.MaxValue / DeathPenaltyBase
+                ? long.MaxValue
+                : multiplier * DeathPenaltyBase;
         }
 
         // Gesamtstrafe bis deathCount: 100 * (2^deathCount - 1)
@@ -40,23 +39,22 @@ namespace JUMP_and_RUN
         {
             if (deathCount <= 0) return 0;
 
-            // Schutz gegen Overflow
-            if (deathCount >= 62) return long.MaxValue / 4;
+            if (deathCount >= 63) return long.MaxValue;
 
-            long pow = 1L << deathCount;              // 2^deathCount
-            long total = (pow - 1L) * DeathPenaltyBase;
-            return total;
+            long multiplier = (1L << deathCount) - 1L;
+            return multiplier > long.MaxValue / DeathPenaltyBase
+                ? long.MaxValue
+                : multiplier * DeathPenaltyBase;
         }
+
+        private static int DistanceScore(float meters) => (int)(meters * 10f);
 
         private void RecomputeScoreNow()
         {
-            float metersNow = CurrentRunMeters();
-            int meterScore = (int)(metersNow * 10f);
-
             long deathPenaltyTotal = CalcDeathPenaltyTotal(deaths);
 
             long raw =
-                (long)meterScore
+                (long)DistanceScore(CurrentRunMeters())
                 + (long)coinsCollected * (CoinBaseScore + CoinExtraScore)
                 + (long)checkpointsReached * 500
                 + (long)_bonusScore
@@ -196,7 +194,8 @@ namespace JUMP_and_RUN
         private readonly SolidBrush _fireballCoreBrush = new SolidBrush(Color.FromArgb(240, 255, 230, 120));
 
         // Spieler (Kreis)
-        private float playerX = 80f;
+        private const float StartSpawnX = 80f;
+        private float playerX = StartSpawnX;
         private float playerY = 200f;
         private const float playerSize = 44f;
         private const float playerW = playerSize;
@@ -206,7 +205,6 @@ namespace JUMP_and_RUN
         private float velY = 0f;
 
         // Input
-        private bool jumpHeld = false;
         private bool onGround = false;
 
         // Jump-Buffer + Coyote-Time
@@ -214,9 +212,6 @@ namespace JUMP_and_RUN
         private const float JumpBufferTime = 0.07f;
         private float coyoteTimer = 0f;
         private const float CoyoteTime = 0.10f;
-
-        private bool leftHeld = false;
-        private bool rightHeld = false;
 
         // Double Jump
         private const int MaxAirJumps = 1;
@@ -320,10 +315,12 @@ namespace JUMP_and_RUN
         }
 
         // Generator
-        private readonly Random _rng = new Random();
-        private float _nextPlatformX = 0f;
-        private float _lastPlatformTopY = 0f;
+        private readonly Random _rng;
+        private readonly Random _visualRng = new Random();
         private RectangleF _lastPlatform;
+        private float _lastPlatformTravelX;
+        private float _lastPlatformTravelY;
+        private bool _lastPlatformIsDynamic;
 
         private const float SpawnAhead = 1500f;
         private const float DespawnBehind = 650f;
@@ -338,14 +335,13 @@ namespace JUMP_and_RUN
         // Checkpoints
         private readonly List<Checkpoint> _checkpoints = new List<Checkpoint>();
         private int _activeCheckpointId = -1;
-        private int _checkpointCountThisRun = 0;
+        private int _nextCheckpointId;
         private int checkpointsReached = 0;
         private float _lastCheckpointPlacedAtX = -999999f;
 
-        private float spawnX = 80f;
+        private float spawnX = StartSpawnX;
         private float spawnY = 200f;
 
-        private bool lavaEnabled = false;
         private bool pendingGameOver = false;
 
         // Score / Meter / Rekorde
@@ -354,10 +350,24 @@ namespace JUMP_and_RUN
         private float farthestX = 0f;
 
         private int coinsCollected = 0;
+        private int _coinsPickedUpThisRun;
         private int score = 0;
         private int deaths = 0;
 
-        private readonly List<RectangleF> _coins = new List<RectangleF>();
+        private struct CoinPickup
+        {
+            public readonly int Id;
+            public RectangleF Rect;
+
+            public CoinPickup(int id, RectangleF rect)
+            {
+                Id = id;
+                Rect = rect;
+            }
+        }
+
+        private readonly List<CoinPickup> _coins = new List<CoinPickup>();
+        private int _nextPickupId;
 
         private const int BestRunsKeep = 12;
         private List<HighscoreEntry> _bestRuns = new List<HighscoreEntry>();
@@ -371,8 +381,11 @@ namespace JUMP_and_RUN
 
         private class PowerUpPickup
         {
+            public int Id;
             public PowerUpKind Kind;
             public RectangleF Rect;
+
+            public PowerUpPickup Clone() => (PowerUpPickup)MemberwiseClone();
         }
 
         private readonly List<PowerUpPickup> _powerups = new List<PowerUpPickup>();
@@ -384,7 +397,6 @@ namespace JUMP_and_RUN
 
         // Score X2 ist zeitlich begrenzt -> wir rechnen den "Extra-Teil" separat, damit nicht der ganze Run doppelt wird
         private int _bonusScore = 0;
-        private float _lastMetersForX2 = 0f;
 
         // Kleine Coin-Combo (für Run-Zusammenfassung / Motivation)
         private int _coinCombo = 0;
@@ -427,7 +439,6 @@ namespace JUMP_and_RUN
 
         private RunSummary _lastSummary;
         private float _summaryTimer = 0f;
-        private bool _hasSummary = false;
 
 
         private const float MagnetDuration = 8.0f;
@@ -436,10 +447,29 @@ namespace JUMP_and_RUN
         private const float MagnetRadius = 190f;
         private const float MagnetPullSpeed = 820f;
 
+        private void ActivatePowerUp(PowerUpKind kind, float duration)
+        {
+            GameAudio.Play(GameSound.PowerUp);
+            if (kind == PowerUpKind.Shield)
+            {
+                _shieldActive = true;
+                _shieldPickups++;
+            }
+            else if (kind == PowerUpKind.Magnet)
+            {
+                _magnetTimer = Math.Max(_magnetTimer, duration);
+                _magnetPickups++;
+            }
+            else
+            {
+                _scoreX2Timer = Math.Max(_scoreX2Timer, duration);
+                _scoreX2Pickups++;
+            }
+        }
+
         // Dash / AirDash
         private float _dashCooldown = 0f;
         private float _dashTimer = 0f;
-        private bool _dashHeld = false;
         private int _dashDir = 1;
 
         private const float DashDuration = 0.14f;
@@ -463,6 +493,7 @@ namespace JUMP_and_RUN
 
         private const float EventDuration = 20.0f;
         private const int EventRewardCoins = 5;
+        private const float WindPush = 135f;
 
         private int EventHazardTargetCount()
         {
@@ -504,6 +535,7 @@ namespace JUMP_and_RUN
             PlayerStatsStore.AddCoins(AppSettings.PlayerName, coinBonus);
 
             _eventsSurvivedThisRun++;
+            GameAudio.Play(GameSound.Success);
 
             if (finished == RunEventKind.LaserPhase) _laserEventsDone++;
             else if (finished == RunEventKind.StomperPhase) _stomperEventsDone++;
@@ -549,7 +581,6 @@ namespace JUMP_and_RUN
         }
 
         // Helpers
-        private int ScoreMultiplier() => (_scoreX2Timer > 0f) ? 2 : 1;
         private bool MagnetActive => _magnetTimer > 0f;
 
         private void TryStartDash()
@@ -570,6 +601,7 @@ namespace JUMP_and_RUN
             _dashCooldown = DashCooldownTime;
 
             _dashCount++;
+            GameAudio.Play(GameSound.Dash);
             if (airborne) _airDashCount++;
 
             // kleine Achievements direkt beim Trigger prüfen
@@ -598,7 +630,7 @@ namespace JUMP_and_RUN
 
             if (_activeEvent == RunEventKind.Wind)
             {
-                _windVel = (_rng.NextDouble() < 0.5) ? -135f : 135f;
+                _windVel = (_rng.NextDouble() < 0.5) ? -WindPush : WindPush;
                 _eventHazardsPending = 0;
             }
             else
@@ -623,10 +655,10 @@ namespace JUMP_and_RUN
                 _eventHazardsPending = Math.Max(0, _eventHazardsPending - seeded);
         }
 
-        private void TrySpawnPowerUpOnPlatform(RectangleF plat, float diff, SectionKind kind, bool isEnd, bool isFalling, bool hasPad)
+        private void TrySpawnPowerUpOnPlatform(RectangleF plat, float diff, SectionKind kind, bool isEnd)
         {
-            if (isEnd || isFalling) return;
-            if (plat.X < 950f) return;
+            if (isEnd) return;
+            if (plat.X - runStartX < 950f) return;
             if (plat.Width < 200f) return;
 
             if (plat.X < _lastPowerupPlacedAtX + 650f) return;
@@ -652,15 +684,11 @@ namespace JUMP_and_RUN
             float x = plat.X + plat.Width * Rand(0.35f, 0.75f) - s / 2f;
             x = Clamp(x, plat.X + 40f, plat.Right - 40f - s);
 
-            float y = plat.Y - Rand(75f, 115f);
-            if (_rng.NextDouble() < 0.25) y = plat.Y - Rand(55f, 75f);
-
+            float y = plat.Y - Rand(40f, 77f);
             RectangleF rect = new RectangleF(x, y, s, s);
+            if (!PickupSpaceClear(rect)) return;
 
-            for (int i = 0; i < _lasers.Count; i++)
-                if (rect.IntersectsWith(_lasers[i].Rect)) return;
-
-            _powerups.Add(new PowerUpPickup { Kind = k, Rect = rect });
+            _powerups.Add(new PowerUpPickup { Id = _nextPickupId++, Kind = k, Rect = rect });
             _lastPowerupPlacedAtX = plat.X;
         }
 
@@ -682,12 +710,15 @@ namespace JUMP_and_RUN
 
         private sealed class TopBonusPickup
         {
+            public int Id;
             public RectangleF Rect;
             public int Coins;
             public int ScoreBonus;
 
             public TopBonusPerk Perk;
             public float PerkDuration;
+
+            public TopBonusPickup Clone() => (TopBonusPickup)MemberwiseClone();
         }
 
         private readonly List<TopBonusPickup> _topBonuses = new List<TopBonusPickup>();
@@ -704,16 +735,13 @@ namespace JUMP_and_RUN
         private readonly List<BouncePad> _pads = new List<BouncePad>();
 
         private int _hazardCooldown = 0;
-        private bool _boostNextGap = false;
 
         // Moving platform carry
-        private bool _wasOnMovingLastFrame = false;
-        private int _standingMovingIndex = -1;
+        private MovingPlatform _standingMovingPlatform;
 
         // Checkpoint Snapshot
         private CheckpointSnapshot _checkpointSnapshot = null;
         private const float CpSnapBehind = 950f;
-        private const float CpSnapAhead = 4500f;
 
         // Partikel
         private const int MaxParticles = 420;
@@ -723,7 +751,13 @@ namespace JUMP_and_RUN
         private enum SectionKind { Easy, Normal, Hard }
         private int _chunksSinceHard = 0;
 
-        private class Checkpoint { public RectangleF Rect; public int Id; }
+        private class Checkpoint
+        {
+            public RectangleF Rect;
+            public int Id;
+
+            public Checkpoint Clone() => (Checkpoint)MemberwiseClone();
+        }
 
         private enum HazardKind { Spikes, Saw, Pillar, CeilingSpikes, DropSpike }
 
@@ -873,22 +907,24 @@ namespace JUMP_and_RUN
         private class CheckpointSnapshot
         {
             public float SpawnX, SpawnY;
-            public float NextPlatformX;
-            public float LastPlatformTopY;
             public RectangleF LastPlatform;
+            public float LastPlatformTravelX, LastPlatformTravelY;
+            public bool LastPlatformIsDynamic;
+            public float LastCheckpointPlacedAtX, LastPowerupPlacedAtX, NextTopRouteAtMeters;
 
             public int ChunksSinceHard;
             public int HazardCooldown;
-            public bool BoostNextGap;
-
             public List<RectangleF> Platforms = new List<RectangleF>();
+            public List<RectangleF> TopPlatforms = new List<RectangleF>();
+            public List<TopBonusPickup> TopBonuses = new List<TopBonusPickup>();
+            public List<Checkpoint> Checkpoints = new List<Checkpoint>();
             public List<FallingPlatform> FallingPlatforms = new List<FallingPlatform>();
             public List<MovingPlatform> MovingPlatforms = new List<MovingPlatform>();
             public List<Hazard> Hazards = new List<Hazard>();
             public List<LaserBeam> Lasers = new List<LaserBeam>();
             public List<Stomper> Stompers = new List<Stomper>();
             public List<BouncePad> Pads = new List<BouncePad>();
-            public List<RectangleF> Coins = new List<RectangleF>();
+            public List<CoinPickup> Coins = new List<CoinPickup>();
             public List<PowerUpPickup> PowerUps = new List<PowerUpPickup>();
             public List<RectangleF> IcePlatforms = new List<RectangleF>();
         }

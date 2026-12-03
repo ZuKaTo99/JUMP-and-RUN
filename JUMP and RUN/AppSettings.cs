@@ -28,9 +28,11 @@ namespace JUMP_and_RUN
         private static readonly HashSet<string> _ownedItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private static string _loadedProfileKey;
+        private static string _loadedPlayerName;
 
         private static readonly Timer _saveDebounce = new Timer();
         private static bool _dirty;
+        private static bool _settingsDirty;
 
         static AppSettings()
         {
@@ -38,10 +40,10 @@ namespace JUMP_and_RUN
             _saveDebounce.Tick += (_, __) =>
             {
                 _saveDebounce.Stop();
-                if (_dirty)
+                if (_dirty || _settingsDirty)
                 {
-                    _dirty = false;
                     SaveNow();
+                    if (_dirty || _settingsDirty) _saveDebounce.Start();
                 }
             };
         }
@@ -134,22 +136,14 @@ namespace JUMP_and_RUN
         }
 
         private static string SanitizePlayerName(string name)
-        {
-            name = (name ?? "").Trim();
-            if (name.Length == 0) name = "Spieler";
-
-            name = name.Replace("|", "_").Replace("\t", " ");
-
-            // bisschen hart begrenzen, sonst werden Dateinamen/Layouts komisch
-            if (name.Length > 18)
-                name = name.Substring(0, 18);
-
-            return name;
-        }
+            => PlayerProfiles.CleanName(name);
 
         private static string ActivePlayerKey()
+            => PlayerProfiles.Key(PlayerName);
+
+        internal static string LegacyPlayerKey(string name)
         {
-            string n = PlayerName;
+            string n = name;
             if (string.IsNullOrWhiteSpace(n)) n = "Spieler";
 
             n = n.Trim().ToLowerInvariant();
@@ -175,7 +169,7 @@ namespace JUMP_and_RUN
         private static string BaseDir()
         {
             string dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                GameStorage.LocalAppData,
                 "JUMP_and_RUN"
             );
 
@@ -196,9 +190,19 @@ namespace JUMP_and_RUN
 
             if (!string.IsNullOrWhiteSpace(_loadedProfileKey) &&
                 string.Equals(_loadedProfileKey, key, StringComparison.OrdinalIgnoreCase))
+            {
+                _loadedPlayerName = SanitizePlayerName(PlayerName);
                 return;
+            }
 
-            LoadProfile(key, null);
+            if (_dirty && !SaveProfileNow())
+            {
+                PlayerName = _loadedPlayerName;
+                return;
+            }
+
+            if (!LoadProfile(key, null) && _loadedPlayerName != null)
+                PlayerName = _loadedPlayerName;
         }
 
         private sealed class LegacyProfile
@@ -210,9 +214,26 @@ namespace JUMP_and_RUN
             public string Aura;
         }
 
-        private static void LoadProfile(string playerKey, LegacyProfile legacy)
+        private static bool LoadProfile(string playerKey, LegacyProfile legacy)
         {
+            string path;
+            bool needsSave;
+            string[] lines;
+            try
+            {
+                path = ProfilePath(playerKey);
+                needsSave = !File.Exists(path);
+                lines = needsSave
+                    ? PlayerProfiles.ReadLegacyFile(ProfilePath(LegacyPlayerKey(PlayerName)), PlayerName, LegacyPlayerKey)
+                    : File.ReadAllLines(path);
+            }
+            catch
+            {
+                return false;
+            }
+
             _loadedProfileKey = playerKey;
+            _loadedPlayerName = SanitizePlayerName(PlayerName);
 
             // harte Defaults (pro Profil)
             TotalCoins = 0;
@@ -221,15 +242,14 @@ namespace JUMP_and_RUN
             EquippedAuraId = "aura_none";
             _ownedItems.Clear();
 
-            string path = ProfilePath(playerKey);
             bool loadedFromFile = false;
 
             try
             {
-                if (File.Exists(path))
+                if (lines != null)
                 {
                     loadedFromFile = true;
-                    foreach (var raw in File.ReadAllLines(path))
+                    foreach (var raw in lines)
                     {
                         string line = (raw ?? "").Trim();
                         if (line.Length == 0) continue;
@@ -300,10 +320,12 @@ namespace JUMP_and_RUN
             EnsureProfileDefaults();
 
             // Wenn wir migriert haben oder die Datei noch nicht existiert: einmal raus schreiben.
-            if (!loadedFromFile)
+            if (needsSave)
             {
-                try { SaveProfileNow(); } catch { }
+                _dirty = !SaveProfileNow();
+                if (_dirty || _settingsDirty) _saveDebounce.Start();
             }
+            return true;
         }
 
         private static void MarkDirty()
@@ -315,7 +337,7 @@ namespace JUMP_and_RUN
 
         private static string SettingsPath()
         {
-            return Path.Combine(Application.UserAppDataPath, "settings.txt");
+            return Path.Combine(GameStorage.SettingsDirectory, "settings.txt");
         }
 
         public static void Load()
@@ -441,26 +463,24 @@ namespace JUMP_and_RUN
             LoadProfile(ActivePlayerKey(), hasLegacy ? legacy : null);
         }
 
-        public static void Save()
+        public static bool Save()
         {
             // wird z.B. von SettingsForm benutzt -> direkt raus schreiben
-            _dirty = false;
             _saveDebounce.Stop();
             SaveNow();
+            if (_dirty || _settingsDirty) _saveDebounce.Start();
+            return !_dirty && !_settingsDirty;
         }
 
-        private static void SaveSettingsOnlyNow()
+        private static bool SaveSettingsOnlyNow()
         {
             string path = SettingsPath();
 
             try
             {
-                Directory.CreateDirectory(Application.UserAppDataPath);
+                Directory.CreateDirectory(GameStorage.SettingsDirectory);
 
-                string safeName = PlayerName ?? "Spieler";
-                safeName = safeName.Replace("|", "_").Replace("\t", " ").Trim();
-                if (safeName.Length == 0) safeName = "Spieler";
-                if (safeName.Length > 18) safeName = safeName.Substring(0, 18);
+                string safeName = SanitizePlayerName(PlayerName);
 
                 string[] lines =
                 {
@@ -471,24 +491,14 @@ namespace JUMP_and_RUN
                     "SpielerName=" + safeName
                 };
 
-                File.WriteAllLines(path, lines);
+                PlayerProfiles.WriteAllLines(path, lines);
+                _settingsDirty = false;
+                return true;
             }
             catch
             {
-                // ignore
-            }
-        }
-
-        private static void SaveProfileOnlyNow()
-        {
-            try
-            {
-                Directory.CreateDirectory(Application.UserAppDataPath);
-                SaveProfileNow();
-            }
-            catch
-            {
-                // ignore
+                _settingsDirty = true;
+                return false;
             }
         }
 
@@ -496,32 +506,32 @@ namespace JUMP_and_RUN
         {
             try
             {
-                SaveSettingsOnlyNow();
-
                 // Profil separat (Coins/Shop)
                 EnsureProfileLoaded();
-                SaveProfileNow();
+                _dirty = !SaveProfileNow();
+                _settingsDirty = !SaveSettingsOnlyNow();
             }
             catch
             {
-                // ignore
+                _dirty = true;
+                _settingsDirty = true;
             }
         }
 
-        private static void SaveProfileNow()
+        private static bool SaveProfileNow()
         {
             try
             {
-                EnsureProfileLoaded();
+                if (string.IsNullOrEmpty(_loadedProfileKey)) return true;
 
-                string key = ActivePlayerKey();
-                string path = ProfilePath(key);
+                string path = ProfilePath(_loadedProfileKey);
 
                 // OwnedItems kompakt speichern (CSV)
                 string ownedCsv = string.Join(",", _ownedItems.OrderBy(s => s));
 
                 string[] lines =
                 {
+                    "PlayerName=" + _loadedPlayerName,
                     "Coins=" + TotalCoins,
                     "OwnedItems=" + ownedCsv,
                     "EquippedSkin=" + (EquippedSkinId ?? "skin_default"),
@@ -529,32 +539,40 @@ namespace JUMP_and_RUN
                     "EquippedAura=" + (EquippedAuraId ?? "aura_none")
                 };
 
-                File.WriteAllLines(path, lines);
+                PlayerProfiles.WriteAllLines(path, lines);
+                _dirty = false;
+                return true;
             }
             catch
             {
-                // ignore
+                return false;
             }
         }
 
-        public static void UsePlayer(string name)
+        public static bool UsePlayer(string name)
         {
             name = SanitizePlayerName(name);
 
             // Wenn noch ungespeicherte Profiländerungen offen sind: erst flushen, dann umschalten.
             // (Wichtig bei schnellem Spielerwechsel im Launcher.)
-            if (_dirty)
+            if (_dirty && !SaveProfileNow())
             {
-                _dirty = false;
-                _saveDebounce.Stop();
-                SaveProfileOnlyNow();
+                PlayerName = _loadedPlayerName;
+                _saveDebounce.Start();
+                return false;
             }
 
             PlayerName = name;
-            LoadProfile(ActivePlayerKey(), null);
+            if (!LoadProfile(ActivePlayerKey(), null))
+            {
+                PlayerName = _loadedPlayerName ?? "Spieler";
+                return false;
+            }
 
             // Spielerwahl einmal global sichern (ohne extra Profil-Write oben drauf).
             SaveSettingsOnlyNow();
+            if (_settingsDirty) _saveDebounce.Start();
+            return true;
         }
     }
 }

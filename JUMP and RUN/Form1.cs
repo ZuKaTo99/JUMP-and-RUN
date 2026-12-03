@@ -10,8 +10,11 @@ namespace JUMP_and_RUN
 {
     public partial class Form1 : Form
     {
-        public Form1()
+        public Form1() : this(null) { }
+
+        internal Form1(int? levelSeed)
         {
+            _rng = levelSeed.HasValue ? new Random(levelSeed.Value) : new Random();
             InitializeComponent();
 
             Text = "Jump_and_Run - Game" + AppBuildInfo.WindowTitleSuffix;
@@ -28,80 +31,31 @@ namespace JUMP_and_RUN
 
             FormClosed += (_, __) =>
             {
+                _gameStarted = false;
+                _gameHasFocus = false;
+                _timer.Dispose();
+                RecordRunIfMeaningful();
+
                 // letzte Writes sauber flushen (Stats/Coins/etc.)
                 try { PlayerStatsStore.Flush(); } catch { }
                 try { AppSettings.Save(); } catch { }
 
-                try { DisposeAchievementPopups(); } catch { }
-
-                _hudFont.Dispose();
-                _cpFont.Dispose();
-                _pickupFont.Dispose();
-                _particleBrush.Dispose();
-                _laserOffBrush.Dispose();
-                _platformBrush.Dispose();
-                _fallBrush.Dispose();
-                _moveBrush.Dispose();
-                _lavaBrush.Dispose();
-                _lavaGlowBrush.Dispose();
-                _lavaSurfaceGlowBrush.Dispose();
-                _lavaWaveBrush.Dispose();
-                _lavaBubbleBrush.Dispose();
-
-                _fireballOuterBrush.Dispose();
-                _fireballMidBrush.Dispose();
-                _fireballCoreBrush.Dispose();
-                _neonRedBrush.Dispose();
-                _wineRedBrush.Dispose();
-                _hudShadowBrush.Dispose();
-                _hudBoxBrush.Dispose();
-                _hudBorderPen.Dispose();
-
-                _dashUiFont.Dispose();
-                _dashUiKeyFont.Dispose();
-                _dashUiCdFont.Dispose();
-                _dashUiFillBrush.Dispose();
-                _dashUiFillReadyBrush.Dispose();
-                _dashUiOverlayBrush.Dispose();
-                _dashUiTextBrush.Dispose();
-                _dashUiCyanBrush.Dispose();
-                _dashUiBarBackBrush.Dispose();
-                _dashUiBarFillBrush.Dispose();
-                _dashUiBorderPen.Dispose();
-                _dashUiBorderReadyPen.Dispose();
-                _dashUiIconPen.Dispose();
-
-                _toastFont.Dispose();
-                _summaryFont.Dispose();
-                _toastBgBrush.Dispose();
-
-                try { _bgGradientBrush?.Dispose(); } catch { }
-
-                _bgFogBrush.Dispose();
-                _bgStarBrush.Dispose();
-
-                _bgNeonBrushA.Dispose();
-                _bgNeonBrushB.Dispose();
-                _bgNeonBrushGrid.Dispose();
-
-                _bgScanlineBrush.Dispose();
-                _bgGridPen.Dispose();
-
-                _bgSkyFillBrush.Dispose();
-                _bgSkyPen.Dispose();
-
-                _playerBrush?.Dispose();
-                _playerOuterPen?.Dispose();
-                _playerInnerPen?.Dispose();
-                _trailPen?.Dispose();
-                _auraFillBrush?.Dispose();
-                _auraRingPen?.Dispose();
             };
 
             _bestRuns = HighscoreStore.LoadTop(BestRunsKeep);
 
             KeyDown += Form1_KeyDown;
             KeyUp += Form1_KeyUp;
+            Deactivate += (_, __) =>
+            {
+                _gameHasFocus = false;
+                PauseGameLoop();
+            };
+            Activated += (_, __) =>
+            {
+                _gameHasFocus = true;
+                ResumeGameLoop();
+            };
             Paint += Form1_Paint;
 
             Resize += Form1_Resize;
@@ -111,6 +65,78 @@ namespace JUMP_and_RUN
             
 
             Shown += Form1_Shown;
+        }
+
+        private bool _resourcesDisposed;
+        private void DisposeGameResources()
+        {
+            if (_resourcesDisposed) return;
+            _resourcesDisposed = true;
+            _timer.Dispose();
+            try { DisposeAchievementPopups(); } catch { }
+
+            _hudFont.Dispose();
+            _cpFont.Dispose();
+            _pickupFont.Dispose();
+            _particleBrush.Dispose();
+            _laserOffBrush.Dispose();
+            _platformBrush.Dispose();
+            _fallBrush.Dispose();
+            _moveBrush.Dispose();
+            _lavaBrush.Dispose();
+            _lavaGlowBrush.Dispose();
+            _lavaSurfaceGlowBrush.Dispose();
+            _lavaWaveBrush.Dispose();
+            _lavaBubbleBrush.Dispose();
+
+            _fireballOuterBrush.Dispose();
+            _fireballMidBrush.Dispose();
+            _fireballCoreBrush.Dispose();
+            _neonRedBrush.Dispose();
+            _wineRedBrush.Dispose();
+            _hudShadowBrush.Dispose();
+            _hudBoxBrush.Dispose();
+            _hudBorderPen.Dispose();
+
+            _dashUiFont.Dispose();
+            _dashUiKeyFont.Dispose();
+            _dashUiCdFont.Dispose();
+            _dashUiFillBrush.Dispose();
+            _dashUiFillReadyBrush.Dispose();
+            _dashUiOverlayBrush.Dispose();
+            _dashUiTextBrush.Dispose();
+            _dashUiCyanBrush.Dispose();
+            _dashUiBarBackBrush.Dispose();
+            _dashUiBarFillBrush.Dispose();
+            _dashUiBorderPen.Dispose();
+            _dashUiBorderReadyPen.Dispose();
+            _dashUiIconPen.Dispose();
+
+            _toastFont.Dispose();
+            _summaryFont.Dispose();
+            _toastBgBrush.Dispose();
+
+            try { _bgGradientBrush?.Dispose(); } catch { }
+
+            _bgFogBrush.Dispose();
+            _bgStarBrush.Dispose();
+
+            _bgNeonBrushA.Dispose();
+            _bgNeonBrushB.Dispose();
+            _bgNeonBrushGrid.Dispose();
+
+            _bgScanlineBrush.Dispose();
+            _bgGridPen.Dispose();
+
+            _bgSkyFillBrush.Dispose();
+            _bgSkyPen.Dispose();
+
+            _playerBrush?.Dispose();
+            _playerOuterPen?.Dispose();
+            _playerInnerPen?.Dispose();
+            _trailPen?.Dispose();
+            _auraFillBrush?.Dispose();
+            _auraRingPen?.Dispose();
         }
 
         private void Form1_Shown(object sender, EventArgs e)
@@ -124,9 +150,8 @@ namespace JUMP_and_RUN
             InitBackground();
             ApplyCosmeticsFromSettings();
 
-            _accum = 0f;
-            _sw.Restart();
-            _timer.Start();
+            _gameStarted = true;
+            ResumeGameLoop();
         }
 
         private void Form1_Resize(object sender, EventArgs e)
@@ -229,8 +254,7 @@ namespace JUMP_and_RUN
                     if (name.Length > 18) name = name.Substring(0, 18);
                     name = name.Replace("|", "_").Replace("\t", " ");
 
-                    AppSettings.PlayerName = name;
-                    AppSettings.Save();
+                    AppSettings.UsePlayer(name);
                 }
             }
         }
@@ -241,13 +265,15 @@ namespace JUMP_and_RUN
             {
                 if (!_isFullscreen)
                 {
-                    _windowedBounds = Bounds;
+                    _windowedBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
                     _windowedState = WindowState;
+                    Rectangle monitorBounds = Screen.FromControl(this).Bounds;
+                    WindowState = FormWindowState.Normal;
+                    FormBorderStyle = FormBorderStyle.None;
+                    Bounds = monitorBounds;
+                    WindowState = FormWindowState.Maximized;
+                    _isFullscreen = true;
                 }
-
-                _isFullscreen = true;
-                FormBorderStyle = FormBorderStyle.None;
-                WindowState = FormWindowState.Maximized;
             }
             else
             {
@@ -255,11 +281,11 @@ namespace JUMP_and_RUN
                 {
                     _isFullscreen = false;
 
+                    WindowState = FormWindowState.Normal;
                     FormBorderStyle = FormBorderStyle.FixedSingle;
                     MaximizeBox = false;
-
-                    WindowState = FormWindowState.Normal;
-                    if (_windowedBounds != Rectangle.Empty) Bounds = _windowedBounds;
+                    if (_windowedBounds != Rectangle.Empty)
+                        Bounds = VisibleWindowBounds(_windowedBounds);
 
                     WindowState = _windowedState == FormWindowState.Minimized ? FormWindowState.Normal : _windowedState;
                 }
@@ -271,6 +297,16 @@ namespace JUMP_and_RUN
                     WindowState = AppSettings.StartMaximized ? FormWindowState.Maximized : FormWindowState.Normal;
                 }
             }
+        }
+
+        private static Rectangle VisibleWindowBounds(Rectangle bounds)
+        {
+            Rectangle area = Screen.FromRectangle(bounds).WorkingArea;
+            int width = Math.Min(bounds.Width, area.Width);
+            int height = Math.Min(bounds.Height, area.Height);
+            int x = Math.Max(area.Left, Math.Min(bounds.X, area.Right - width));
+            int y = Math.Max(area.Top, Math.Min(bounds.Y, area.Bottom - height));
+            return new Rectangle(x, y, width, height);
         }
 
         private void ToggleFullscreen()
@@ -285,45 +321,48 @@ namespace JUMP_and_RUN
 
         private void ShowPauseMenu()
         {
-            _timer.Stop();
+            if (_pauseMenuOpen || IsDisposed) return;
 
-            string name = string.IsNullOrWhiteSpace(AppSettings.PlayerName) ? "Spieler" : AppSettings.PlayerName;
-
-            using (var pm = new PauseMenuForm(AppSettings.Fullscreen, name))
+            _pauseMenuOpen = true;
+            PauseGameLoop();
+            try
             {
-                pm.ShowDialog(this);
+                string name = string.IsNullOrWhiteSpace(AppSettings.PlayerName) ? "Spieler" : AppSettings.PlayerName;
 
-                if (pm.Action == PauseAction.Resume)
+                using (var pm = new PauseMenuForm(AppSettings.Fullscreen, name))
                 {
-                }
-                else if (pm.Action == PauseAction.Restart)
-                {
-                    RecordRunIfMeaningful();
-                    CreateLevel();
-                }
-                else if (pm.Action == PauseAction.OpenSettings)
-                {
-                    using (var s = new SettingsForm())
-                        s.ShowDialog(this);
+                    pm.ShowDialog(this);
 
-                    ApplyWindowSettings();
-                    AutoRunner = AppSettings.AutoRun;
-                }
-                else if (pm.Action == PauseAction.ToggleFullscreen)
-                {
-                    ToggleFullscreen();
-                }
-                else if (pm.Action == PauseAction.ExitToMenu)
-                {
-                    RecordRunIfMeaningful();
-                    Close();
-                    return;
+                    if (pm.Action == PauseAction.Restart)
+                    {
+                        RestartRun();
+                    }
+                    else if (pm.Action == PauseAction.OpenSettings)
+                    {
+                        using (var s = new SettingsForm())
+                            s.ShowDialog(this);
+
+                        ApplyWindowSettings();
+                        AutoRunner = AppSettings.AutoRun;
+                    }
+                    else if (pm.Action == PauseAction.ToggleFullscreen)
+                    {
+                        ToggleFullscreen();
+                    }
+                    else if (pm.Action == PauseAction.ExitToMenu)
+                    {
+                        Close();
+                        return;
+                    }
                 }
             }
-
-            _accum = 0f;
-            _sw.Restart();
-            if (!IsDisposed) _timer.Start();
+            finally
+            {
+                _heldKeys.Clear();
+                jumpBufferTimer = 0f;
+                _pauseMenuOpen = false;
+                ResumeGameLoop();
+            }
         }
     }
 }

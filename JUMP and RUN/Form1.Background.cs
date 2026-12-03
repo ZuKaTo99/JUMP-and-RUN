@@ -23,11 +23,11 @@ namespace JUMP_and_RUN
             {
                 _stars.Add(new Star
                 {
-                    X = Rand(0f, spanX),
-                    Y = Rand(0f, maxY),
-                    Parallax = Rand(0.10f, 0.35f),
-                    Size = Rand(1.0f, 3.0f),
-                    Alpha = _rng.Next(90, 256)
+                    X = VisualRand(0f, spanX),
+                    Y = VisualRand(0f, maxY),
+                    Parallax = VisualRand(0.10f, 0.35f),
+                    Size = VisualRand(1.0f, 3.0f),
+                    Alpha = _visualRng.Next(90, 256)
                 });
             }
 
@@ -36,11 +36,11 @@ namespace JUMP_and_RUN
             {
                 _neonBlocks.Add(new NeonBlock
                 {
-                    X = Rand(0f, spanX),
-                    Y = Rand(0f, maxY),
-                    Parallax = Rand(0.18f, 0.55f),
-                    Size = Rand(2.0f, 10.0f),
-                    Type = (byte)_rng.Next(0, 3)
+                    X = VisualRand(0f, spanX),
+                    Y = VisualRand(0f, maxY),
+                    Parallax = VisualRand(0.18f, 0.55f),
+                    Size = VisualRand(2.0f, 10.0f),
+                    Type = (byte)_visualRng.Next(0, 3)
                 });
             }
         }
@@ -199,7 +199,7 @@ namespace JUMP_and_RUN
         private void DrawToastAndSummary(Graphics g)
         {
             // Mini-Toast (oben mittig)
-            if (_toastTimer > 0f && !string.IsNullOrWhiteSpace(_toastText))
+            if (_toastTimer > 0f && _achievementPopupQueue.Count == 0 && !string.IsNullOrWhiteSpace(_toastText))
             {
                 SizeF sz = g.MeasureString(_toastText, _toastFont);
                 float x = (ClientSize.Width - sz.Width) * 0.5f;
@@ -211,19 +211,23 @@ namespace JUMP_and_RUN
             }
 
             // Run-Zusammenfassung (kurz nach Run-Ende)
-            if (_hasSummary && _summaryTimer > 0f)
+            if (_summaryTimer > 0f)
             {
                 string t =
-                    $"RUN SUMMARY  |  Meters: {_lastSummary.Meters:0.00}m   Score: {_lastSummary.Score}   Coins: {_lastSummary.Coins}   " +
+                    $"RUN SUMMARY  |  Meters: {_lastSummary.Meters:0.00}m   Score: {_lastSummary.Score}   Coins: {_lastSummary.Coins}\n" +
                     $"Events: {_lastSummary.EventsSurvived}   Missionen: {_lastSummary.MissionsCompleted}   Penalty: -{_lastSummary.DeathPenaltyTotal}   BestCombo: {_lastSummary.BestCombo}   CP: {_lastSummary.Checkpoints}";
 
-                SizeF sz = g.MeasureString(t, _summaryFont);
-                float x = (ClientSize.Width - sz.Width) * 0.5f;
-                float y = ClientSize.Height - sz.Height - 18f;
+                int textWidth = Math.Max(1, Math.Min(ClientSize.Width - 40, (int)Math.Ceiling(g.MeasureString(t, _summaryFont).Width)));
+                using (var format = new StringFormat { Alignment = StringAlignment.Center })
+                {
+                    float textHeight = g.MeasureString(t, _summaryFont, textWidth, format).Height;
+                    float x = (ClientSize.Width - textWidth) * 0.5f;
+                    float y = ClientSize.Height - textHeight - 18f;
 
-                RectangleF bg = new RectangleF(x - 10f, y - 6f, sz.Width + 20f, sz.Height + 12f);
-                g.FillRectangle(_toastBgBrush, bg);
-                g.DrawString(t, _summaryFont, Brushes.White, x, y);
+                    RectangleF bg = new RectangleF(x - 10f, y - 6f, textWidth + 20f, textHeight + 12f);
+                    g.FillRectangle(_toastBgBrush, bg);
+                    g.DrawString(t, _summaryFont, Brushes.White, new RectangleF(x, y, textWidth, textHeight), format);
+                }
             }
         }
 

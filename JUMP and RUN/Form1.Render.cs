@@ -10,19 +10,14 @@ namespace JUMP_and_RUN
 {
     public partial class Form1 : Form
     {
-        private float _hudMaxWCache;
-        private int _hudMaxLenCache;
-        private float _hudLineHCache;
+        private float HudScale => Math.Min(1f, Math.Min(ClientSize.Width / 900f, ClientSize.Height / 500f));
+        private SizeF HudViewport => new SizeF(ClientSize.Width / Math.Max(0.01f, HudScale), ClientSize.Height / Math.Max(0.01f, HudScale));
+        private bool CompactHud => HudViewport.Width < 1360f || HudViewport.Height < 700f;
+        private float MainHudMaxWidth => HudViewport.Width - 360f - HudEdgeSafeMargin - 24f;
 
 private void DrawGround(Graphics g)
         {
             float groundTop = ClientSize.Height - GroundHeight;
-
-            if (!lavaEnabled)
-            {
-                g.FillRectangle(_platformBrush, 0, groundTop, ClientSize.Width, GroundHeight);
-                return;
-            }
 
             g.FillRectangle(Brushes.DarkRed, 0, groundTop, ClientSize.Width, GroundHeight);
 
@@ -262,7 +257,7 @@ private void DrawGround(Graphics g)
             // Coins
             for (int i = 0; i < _coins.Count; i++)
             {
-                RectangleF c = _coins[i];
+                RectangleF c = _coins[i].Rect;
                 e.Graphics.FillEllipse(Brushes.Gold, c.X - cameraX, c.Y, c.Width, c.Height);
                 e.Graphics.DrawEllipse(Pens.Black, c.X - cameraX, c.Y, c.Width, c.Height);
             }
@@ -321,8 +316,34 @@ private void DrawGround(Graphics g)
             // Player
             DrawPlayerWithCosmetics(e.Graphics);
 
-// HUD  + dezente Box
-            
+            DrawGameplayHud(e.Graphics);
+            DrawToastAndSummary(e.Graphics);
+            DrawAchievementPopups(e.Graphics);
+        }
+
+        private void DrawGameplayHud(Graphics g)
+        {
+            if (ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+
+            var saved = g.Save();
+            try
+            {
+                float scale = HudScale;
+                g.ScaleTransform(scale, scale);
+                DrawMainHud(g);
+                DrawEventStatusWidget(g);
+                DrawMissionStatusWidget(g);
+                DrawPowerUpStatusWidget(g);
+                DrawDashWidget(g);
+            }
+            finally
+            {
+                g.Restore(saved);
+            }
+        }
+
+        private void DrawMainHud(Graphics g)
+        {
             float meters = CurrentRunMeters();
             string name = string.IsNullOrWhiteSpace(AppSettings.PlayerName) ? "Spieler" : AppSettings.PlayerName;
 
@@ -334,69 +355,54 @@ private void DrawGround(Graphics g)
             // HUD-Lines sammeln (damit Box automatisch passt)
             _hudLines.Clear();
             var lines = _hudLines;
-            lines.Add((hudLine, Brushes.White));
-            lines.Add(("Spieler: " + name, Brushes.BlueViolet));
-            lines.Add(("Checkpoints: " + checkpointsReached, Brushes.Lime));
-            lines.Add(("Meters: " + meters.ToString("0.00") + "m", Brushes.Yellow));
-            // Score/Coin bleibt wie vorher (Hauptfarbe)
-            lines.Add(($"Score: {score}   Coins: {coinsCollected} (+{CoinExtraScore})   Tode: {deaths}", Brushes.Yellow));
-            lines.Add(("Bank-Coins: " + AppSettings.TotalCoins, Brushes.Silver));
-            lines.Add(("Events geschafft: " + _eventsSurvivedThisRun, Brushes.Cyan));
-
-            // Strafe immer anzeigen (in Neon/Wine Red)
-            long penaltyTotal = CalcDeathPenaltyTotal(deaths);
-            long nextPenalty = CalcDeathPenaltyThisDeath(deaths + 1);
-            lines.Add(($"Tod-Strafe gesamt: -{penaltyTotal}   |   Nächster Tod: -{nextPenalty}", _neonRedBrush));
-
-
-            lines.Add(("BESTENLISTE (Top 3):", Brushes.Orange));
-
-            int show = Math.Min(3, _bestRuns.Count);
-            for (int i = 0; i < show; i++)
+            if (CompactHud)
             {
-                var r = _bestRuns[i];
-                string line = $"{i + 1,2}. {TrimName(r.Name, 12),-12}  {r.Score,6}  ({r.Meters:0.00}m)";
-                lines.Add((line, Brushes.Orange));
+                lines.Add(("Spieler: " + name + (AutoRunner ? " | Hardcore: AN" : " | Hardcore: AUS"), Brushes.BlueViolet));
+                lines.Add((AutoRunner ? "SPACE: Sprung | SHIFT: Dash" : "A/D, ←/→: Laufen | SPACE: Sprung", Brushes.White));
+                lines.Add((AutoRunner ? "ESC: Pause | F11: Vollbild" : "SHIFT: Dash | ESC: Pause | F11: Vollbild", Brushes.White));
+                lines.Add(($"Strecke: {meters:0.00}m | Score: {score}", Brushes.Yellow));
+                lines.Add(($"Coins: {coinsCollected} | Bank: {AppSettings.TotalCoins}", Brushes.Yellow));
+                lines.Add(($"CP: {checkpointsReached} | Tode: {deaths} | Events: {_eventsSurvivedThisRun}", Brushes.Lime));
+                lines.Add(($"Tod-Strafe: -{CalcDeathPenaltyTotal(deaths)}", _neonRedBrush));
+                lines.Add(($"Nächster Tod: -{CalcDeathPenaltyThisDeath(deaths + 1)}", _neonRedBrush));
             }
-            if (show == 0)
-                lines.Add(("Noch keine Runs gespeichert.", Brushes.Orange));
+            else
+            {
+                lines.Add((hudLine, Brushes.White));
+                lines.Add(("Spieler: " + name, Brushes.BlueViolet));
+                lines.Add(("Checkpoints: " + checkpointsReached, Brushes.Lime));
+                lines.Add(("Meters: " + meters.ToString("0.00") + "m", Brushes.Yellow));
+                lines.Add(($"Score: {score}   Coins: {coinsCollected} (+{CoinExtraScore})   Tode: {deaths}", Brushes.Yellow));
+                lines.Add(("Bank-Coins: " + AppSettings.TotalCoins, Brushes.Silver));
+                lines.Add(("Events geschafft: " + _eventsSurvivedThisRun, Brushes.Cyan));
+                lines.Add(($"Tod-Strafe gesamt: -{CalcDeathPenaltyTotal(deaths)} | Nächster Tod: -{CalcDeathPenaltyThisDeath(deaths + 1)}", _neonRedBrush));
+                lines.Add(("BESTENLISTE (Top 3):", Brushes.Orange));
 
-            bool showInvuln = invulnTimer > 0f;
-            if (showInvuln)
-                lines.Add(("Respawn Schutz: " + invulnTimer.ToString("0.0") + "s", Brushes.Cyan));
+                int show = Math.Min(3, _bestRuns.Count);
+                for (int i = 0; i < show; i++)
+                {
+                    var r = _bestRuns[i];
+                    lines.Add(($"{i + 1,2}. {TrimName(r.Name, 12),-12}  {r.Score,6}  ({r.Meters:0.00}m)", Brushes.Orange));
+                }
+                if (show == 0)
+                    lines.Add(("Noch keine Runs gespeichert.", Brushes.Orange));
+            }
 
-            if (_activeEvent != RunEventKind.None)
-                lines.Add(($"Event aktiv: {EventName(_activeEvent)}  ({_eventTimer:0.0}s)", Brushes.Cyan));
-
+            if (invulnTimer > 0f)
+                lines.Add(("Respawn-Schutz: " + invulnTimer.ToString("0.0") + "s", Brushes.Cyan));
 
             // Box-Größe berechnen (sehr dezent, aber sauber lesbar)
             float paddingX = 12f;
             float paddingY = 10f;
             float lineGap = 2f;
 
-            float lineH = _hudLineHCache;
-            if (lineH <= 0.1f)
-                lineH = _hudLineHCache = _hudFont.GetHeight(e.Graphics);
+            float lineH = _hudFont.GetHeight(g);
 
-            int maxLen = 0;
+            float maxW = 0f;
             for (int i = 0; i < lines.Count; i++)
-                if (lines[i].Text != null && lines[i].Text.Length > maxLen) maxLen = lines[i].Text.Length;
+                maxW = Math.Max(maxW, g.MeasureString(lines[i].Text, _hudFont).Width);
 
-            if (_hudMaxWCache <= 0.1f || maxLen > _hudMaxLenCache)
-            {
-                float maxW = 0f;
-                for (int i = 0; i < lines.Count; i++)
-                {
-                    SizeF sz = e.Graphics.MeasureString(lines[i].Text, _hudFont);
-                    if (sz.Width > maxW) maxW = sz.Width;
-                }
-
-                _hudMaxWCache = maxW;
-                _hudMaxLenCache = maxLen;
-            }
-
-            // kleiner Puffer, damit bei proportionalen Ziffern nichts raus rutscht
-            float boxW = _hudMaxWCache + paddingX * 2f + 18f;
+            float boxW = Math.Min(MainHudMaxWidth, maxW + paddingX * 2f);
             float boxH = (lines.Count * lineH) + ((lines.Count - 1) * lineGap) + paddingY * 2f;
 
             float boxX = 8f;
@@ -405,41 +411,37 @@ private void DrawGround(Graphics g)
             var boxRect = new RectangleF(boxX, boxY, boxW, boxH);
             var shadowRect = new RectangleF(boxX + 2f, boxY + 2f, boxW, boxH);
 
-            var oldSmooth = e.Graphics.SmoothingMode;
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var oldSmooth = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
 
             using (var shadowPath = CreateRoundedRectPath(shadowRect, 10f))
             using (var boxPath = CreateRoundedRectPath(boxRect, 10f))
             {
                 // leichter Schatten
-                e.Graphics.FillPath(_hudShadowBrush, shadowPath);
+                g.FillPath(_hudShadowBrush, shadowPath);
 
                 // Hauptbox (sehr transparent, damit es nicht ablenkt)
-                e.Graphics.FillPath(_hudBoxBrush, boxPath);
+                g.FillPath(_hudBoxBrush, boxPath);
 
                 // dezenter Rand
-                e.Graphics.DrawPath(_hudBorderPen, boxPath);
+                g.DrawPath(_hudBorderPen, boxPath);
             }
 
-            e.Graphics.SmoothingMode = oldSmooth;
+            g.SmoothingMode = oldSmooth;
 
             // Text in die Box zeichnen
             float tx = boxRect.X + paddingX;
             float ty = boxRect.Y + paddingY;
 
-            for (int i = 0; i < lines.Count; i++)
+            using (var format = new StringFormat { FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
             {
-                e.Graphics.DrawString(lines[i].Text, _hudFont, lines[i].Brush, tx, ty);
-                ty += lineH + lineGap;
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    g.DrawString(lines[i].Text, _hudFont, lines[i].Brush,
+                        new RectangleF(tx, ty, boxW - paddingX * 2f, lineH + 2f), format);
+                    ty += lineH + lineGap;
+                }
             }
-
-            DrawEventStatusWidget(e.Graphics);
-            DrawMissionStatusWidget(e.Graphics);
-            DrawPowerUpStatusWidget(e.Graphics);
-            DrawDashWidget(e.Graphics);
-        
-            DrawToastAndSummary(e.Graphics);
-            DrawAchievementPopups(e.Graphics);
         }
 
         private const float HudEdgeSafeMargin = 24f;
@@ -450,12 +452,22 @@ private void DrawGround(Graphics g)
         private RectangleF DashWidgetRect()
         {
             float x = HudEdgeSafeMargin;
-            float y = ClientSize.Height - DashWidgetHeight - HudEdgeSafeMargin;
+            float y = HudViewport.Height - DashWidgetHeight - HudEdgeSafeMargin;
 
             if (y < 100f)
-                y = ClientSize.Height - DashWidgetHeight - 12f;
+                y = HudViewport.Height - DashWidgetHeight - 12f;
 
             return new RectangleF(x, y, DashWidgetWidth, DashWidgetHeight);
+        }
+
+        private RectangleF DashKeyBadgeRect(Graphics g)
+        {
+            if (_dashKeySizeCache.Width <= 0.1f)
+                _dashKeySizeCache = g.MeasureString("SHIFT", _dashUiKeyFont);
+
+            RectangleF button = DashWidgetRect();
+            float height = _dashKeySizeCache.Height + 6f;
+            return new RectangleF(button.X, button.Y - height - 6f, _dashKeySizeCache.Width + 16f, height);
         }
 
         private void DrawPowerUpStatusWidget(Graphics g)
@@ -470,12 +482,8 @@ private void DrawGround(Graphics g)
             if (_scoreX2Timer > 0f) rows++;
 
             float h = 26f + rows * rowH + 10f;
-            RectangleF dashRect = DashWidgetRect();
             float x = HudEdgeSafeMargin;
-            float y = dashRect.Top - h - 14f;
-
-            if (y < 86f)
-                y = 86f;
+            float y = DashKeyBadgeRect(g).Top - h - 14f;
 
             RectangleF rect = new RectangleF(x, y, PowerUpWidgetWidth, h);
 
@@ -551,7 +559,7 @@ private void DrawGround(Graphics g)
 
             float w = 360f;
             float h = 66f;
-            float x = ClientSize.Width - w - HudEdgeSafeMargin;
+            float x = HudViewport.Width - w - HudEdgeSafeMargin;
             float y = HudEdgeSafeMargin;
 
             if (x < HudEdgeSafeMargin)
@@ -610,15 +618,8 @@ private void DrawGround(Graphics g)
 
             // Key Label (Badge über dem Button)
             string key = "SHIFT";
-            if (_dashKeySizeCache.Width <= 0.1f)
-                _dashKeySizeCache = g.MeasureString(key, _dashUiKeyFont);
-
+            RectangleF keyRect = DashKeyBadgeRect(g);
             SizeF keySz = _dashKeySizeCache;
-
-            float keyW = keySz.Width + 16f;
-            float keyH = keySz.Height + 6f;
-
-            var keyRect = new RectangleF(btn.X, btn.Y - keyH - 6f, keyW, keyH);
 
             var oldSmooth = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;

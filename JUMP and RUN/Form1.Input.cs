@@ -10,6 +10,14 @@ namespace JUMP_and_RUN
 {
     public partial class Form1 : Form
     {
+        private readonly HashSet<Keys> _heldKeys = new HashSet<Keys>();
+
+        private bool leftHeld => _heldKeys.Contains(Keys.A) || _heldKeys.Contains(Keys.Left);
+        private bool rightHeld => _heldKeys.Contains(Keys.D) || _heldKeys.Contains(Keys.Right);
+        private bool jumpHeld => _heldKeys.Contains(Keys.Space);
+        private bool _dashHeld => _heldKeys.Contains(Keys.ShiftKey)
+            || _heldKeys.Contains(Keys.LShiftKey) || _heldKeys.Contains(Keys.RShiftKey);
+
         private string TrimName(string s, int max)
         {
             if (string.IsNullOrWhiteSpace(s)) return "Spieler";
@@ -20,6 +28,9 @@ namespace JUMP_and_RUN
 
         private void Form1_KeyDown(object sender, KeyEventArgs e)
         {
+            bool dashWasHeld = _dashHeld;
+            if (!_heldKeys.Add(e.KeyCode)) return;
+
             if (e.KeyCode == Keys.Escape)
             {
                 ShowPauseMenu();
@@ -32,54 +43,23 @@ namespace JUMP_and_RUN
                 return;
             }
 
-            if (!AutoRunner)
-            {
-                if (e.KeyCode == Keys.D || e.KeyCode == Keys.Right) rightHeld = true;
-                if (e.KeyCode == Keys.A || e.KeyCode == Keys.Left) leftHeld = true;
-            }
-
             if (e.KeyCode == Keys.Space)
-            {
-                if (!jumpHeld)
-                {
-                    jumpBufferTimer = JumpBufferTime;
-                    jumpHeld = true;
-                }
-            }
-
+                jumpBufferTimer = JumpBufferTime;
 
             // Dash / Air-Dash (Shift)
             if (e.KeyCode == Keys.ShiftKey || e.KeyCode == Keys.LShiftKey || e.KeyCode == Keys.RShiftKey)
             {
-                if (!_dashHeld)
-                {
-                    _dashHeld = true;
+                if (!dashWasHeld)
                     TryStartDash();
-                }
             }
 
             if (e.KeyCode == Keys.R)
-            {
-                // manueller Reset -> Run gilt als beendet
-                CaptureRunSummary();
-                RecordRunIfMeaningful();
-                CreateLevel();
-            }
+                RestartRun();
         }
 
         private void Form1_KeyUp(object sender, KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Space)
-                jumpHeld = false;
-
-            if (e.KeyCode == Keys.ShiftKey || e.KeyCode == Keys.LShiftKey || e.KeyCode == Keys.RShiftKey)
-                _dashHeld = false;
-
-            if (!AutoRunner)
-            {
-                if (e.KeyCode == Keys.D || e.KeyCode == Keys.Right) rightHeld = false;
-                if (e.KeyCode == Keys.A || e.KeyCode == Keys.Left) leftHeld = false;
-            }
+            _heldKeys.Remove(e.KeyCode);
         }
 
         private void Form1_Load(object sender, EventArgs e)

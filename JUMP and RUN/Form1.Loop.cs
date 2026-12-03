@@ -10,8 +10,33 @@ namespace JUMP_and_RUN
 {
     public partial class Form1 : Form
     {
+        private bool _gameStarted;
+        private bool _gameHasFocus;
+        private bool _pauseMenuOpen;
+
+        private void PauseGameLoop()
+        {
+            _timer.Stop();
+            _sw.Stop();
+            _accum = 0f;
+            _heldKeys.Clear();
+            jumpBufferTimer = 0f;
+        }
+
+        private void ResumeGameLoop()
+        {
+            if (!_gameStarted || !_gameHasFocus || _pauseMenuOpen || IsDisposed || Disposing)
+                return;
+
+            _accum = 0f;
+            _sw.Restart();
+            _timer.Start();
+        }
+
         private void Timer_Tick(object sender, EventArgs e)
         {
+            if (!_gameStarted || !_gameHasFocus || _pauseMenuOpen) return;
+
             float dt = (float)_sw.Elapsed.TotalSeconds;
             _sw.Restart();
 
@@ -52,39 +77,24 @@ namespace JUMP_and_RUN
 
         private float MaxJumpHeightPx(float impulse) => (impulse * impulse) / (2f * Gravity);
 
-        private float LandingTimeForDeltaUp(float deltaUp, float impulse)
+        private float RouteSpeedAt(float x) => SpeedAtMeters((x - runStartX) / PxPerMeter) - WindPush;
+
+        private float MaxGapForDeltaUp(float deltaUp, float departureX)
+            => Math.Max(0f, RouteSpeedAt(departureX - playerW - 12f) * JumpLandingTime(deltaUp) - 22f);
+
+        private float JumpLandingTime(float deltaUp)
         {
-            float v0 = impulse;
-            float g = Gravity;
+            // Der diskrete Sprung bleibt etwas unter der theoretischen Sprunghöhe.
+            float fallHeight = MaxJumpHeightPx(JumpImpulse) - 5f - deltaUp;
+            if (fallHeight < 0f) return 0f;
 
-            if (deltaUp >= 0f)
-            {
-                float disc = v0 * v0 - 2f * g * deltaUp;
-                if (disc <= 0f) return 0f;
-                float sqrt = (float)Math.Sqrt(disc);
-                return (v0 + sqrt) / g;
-            }
-            else
-            {
-                float drop = -deltaUp;
-                float disc = v0 * v0 + 2f * g * drop;
-                float sqrt = (float)Math.Sqrt(disc);
-                return (v0 + sqrt) / g;
-            }
-        }
-
-        private float MaxGapForDeltaUp(float deltaUp, float impulse, float speed)
-        {
-            float t = LandingTimeForDeltaUp(deltaUp, impulse);
-            if (t <= 0f) return 0f;
-
-            float max = speed * t;
-            max -= (12f + 18f + 12f);
-            if (max < 40f) max = 40f;
-            return max;
+            return JumpImpulse / Gravity
+                + (float)Math.Sqrt(2f * fallHeight / (Gravity * FallGravityMultiplier))
+                - 2f * FixedDt;
         }
 
         private float Rand(float min, float max) => (float)(_rng.NextDouble() * (max - min) + min);
+        private float VisualRand(float min, float max) => (float)(_visualRng.NextDouble() * (max - min) + min);
 
         private float Clamp(float v, float min, float max)
         {
@@ -109,6 +119,7 @@ namespace JUMP_and_RUN
 
         private void RecordRunIfMeaningful()
         {
+            UpdateRunProgress();
             float meters = CurrentRunMeters();
             if (meters < 1.0f) return;
 
@@ -133,9 +144,10 @@ namespace JUMP_and_RUN
             runStartX -= shift;
             farthestX -= shift;
             cameraX -= shift;
+            OffsetWorldEffects(-shift, 0f);
 
-            _nextPlatformX -= shift;
             _lastCheckpointPlacedAtX -= shift;
+            _lastPowerupPlacedAtX -= shift;
 
             for (int i = 0; i < _powerups.Count; i++)
             {
@@ -169,7 +181,7 @@ namespace JUMP_and_RUN
 
             _lastPlatform = new RectangleF(_lastPlatform.X - shift, _lastPlatform.Y, _lastPlatform.Width, _lastPlatform.Height);
 
-            for (int i = 0; i < _platforms.Count; i++)
+            for (int i = 1; i < _platforms.Count; i++)
                 _platforms[i] = new RectangleF(_platforms[i].X - shift, _platforms[i].Y, _platforms[i].Width, _platforms[i].Height);
 
             for (int i = 0; i < _topPlatforms.Count; i++)
@@ -228,8 +240,7 @@ namespace JUMP_and_RUN
                 p.Rect = new RectangleF(p.Rect.X - shift, p.Rect.Y, p.Rect.Width, p.Rect.Height);
             }
 
-            for (int i = 0; i < _coins.Count; i++)
-                _coins[i] = new RectangleF(_coins[i].X - shift, _coins[i].Y, _coins[i].Width, _coins[i].Height);
+            OffsetCoins(_coins, -shift, 0f);
 
             for (int i = 0; i < _checkpoints.Count; i++)
                 _checkpoints[i].Rect = new RectangleF(_checkpoints[i].Rect.X - shift, _checkpoints[i].Rect.Y, _checkpoints[i].Rect.Width, _checkpoints[i].Rect.Height);
@@ -237,7 +248,8 @@ namespace JUMP_and_RUN
             if (_checkpointSnapshot != null)
             {
                 _checkpointSnapshot.SpawnX -= shift;
-                _checkpointSnapshot.NextPlatformX -= shift;
+                _checkpointSnapshot.LastCheckpointPlacedAtX -= shift;
+                _checkpointSnapshot.LastPowerupPlacedAtX -= shift;
                 _checkpointSnapshot.LastPlatform = new RectangleF(_checkpointSnapshot.LastPlatform.X - shift, _checkpointSnapshot.LastPlatform.Y,
                     _checkpointSnapshot.LastPlatform.Width, _checkpointSnapshot.LastPlatform.Height);
 
@@ -246,6 +258,19 @@ namespace JUMP_and_RUN
                     var p = _checkpointSnapshot.Platforms[i];
                     _checkpointSnapshot.Platforms[i] = new RectangleF(p.X - shift, p.Y, p.Width, p.Height);
                 }
+
+                foreach (var checkpoint in _checkpointSnapshot.Checkpoints)
+                    checkpoint.Rect.Offset(-shift, 0f);
+
+                for (int i = 0; i < _checkpointSnapshot.TopPlatforms.Count; i++)
+                {
+                    var p = _checkpointSnapshot.TopPlatforms[i];
+                    p.Offset(-shift, 0f);
+                    _checkpointSnapshot.TopPlatforms[i] = p;
+                }
+
+                foreach (var bonus in _checkpointSnapshot.TopBonuses)
+                    bonus.Rect.Offset(-shift, 0f);
 
                 for (int i = 0; i < _checkpointSnapshot.FallingPlatforms.Count; i++)
                 {
@@ -294,11 +319,7 @@ namespace JUMP_and_RUN
                     p.Rect = new RectangleF(p.Rect.X - shift, p.Rect.Y, p.Rect.Width, p.Rect.Height);
                 }
 
-                for (int i = 0; i < _checkpointSnapshot.Coins.Count; i++)
-                {
-                    var c = _checkpointSnapshot.Coins[i];
-                    _checkpointSnapshot.Coins[i] = new RectangleF(c.X - shift, c.Y, c.Width, c.Height);
-                }
+                OffsetCoins(_checkpointSnapshot.Coins, -shift, 0f);
             }
         }
 

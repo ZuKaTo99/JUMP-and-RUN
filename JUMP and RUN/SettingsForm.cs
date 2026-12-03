@@ -17,6 +17,7 @@ namespace JUMP_and_RUN
         {
             Text = "Einstellungen";
             ClientSize = new Size(560, 460);
+            MinimumSize = new Size(520, 460);
             StartPosition = FormStartPosition.CenterParent;
             BackColor = Color.Black;
 
@@ -33,6 +34,7 @@ namespace JUMP_and_RUN
             var body = new Panel
             {
                 Dock = DockStyle.Fill,
+                AutoScroll = true,
                 Padding = new Padding(30, 20, 30, 20),
                 BackColor = Color.Black
             };
@@ -61,6 +63,7 @@ namespace JUMP_and_RUN
             _vol.Scroll += (_, __) => _volLabel.Text = "Lautstärke: " + _vol.Value + "%";
 
             _fullscreen.Text = "Vollbild";
+            _fullscreen.AutoSize = true;
             _fullscreen.ForeColor = Color.White;
             _fullscreen.Font = new Font("Consolas", 12, FontStyle.Bold);
             _fullscreen.Left = 10;
@@ -68,6 +71,7 @@ namespace JUMP_and_RUN
             _fullscreen.Checked = AppSettings.Fullscreen;
 
             _maximized.Text = "Fenster maximiert starten";
+            _maximized.AutoSize = true;
             _maximized.ForeColor = Color.White;
             _maximized.Font = new Font("Consolas", 12, FontStyle.Bold);
             _maximized.Left = 10;
@@ -75,11 +79,20 @@ namespace JUMP_and_RUN
             _maximized.Checked = AppSettings.StartMaximized;
 
             _autoRun.Text = "Hardcore Modus (ständig laufen)";
+            _autoRun.AutoSize = true;
             _autoRun.ForeColor = Color.White;
             _autoRun.Font = new Font("Consolas", 12, FontStyle.Bold);
             _autoRun.Left = 10;
             _autoRun.Top = 215;
             _autoRun.Checked = AppSettings.AutoRun;
+
+            var preview = new Button
+            {
+                Text = "Ton testen", Left = 10, Top = 260, Width = 160, Height = 34,
+                ForeColor = Color.White, BackColor = Color.FromArgb(25, 25, 25), FlatStyle = FlatStyle.Flat
+            };
+            preview.Click += (_, __) => GameAudio.Play(GameSound.Coin, _vol.Value);
+            body.Controls.Add(preview);
 
             var bottom = new FlowLayoutPanel
             {
@@ -123,10 +136,12 @@ namespace JUMP_and_RUN
                 AppSettings.StartMaximized = _maximized.Checked;
                 AppSettings.AutoRun = _autoRun.Checked;
 
-                AppSettings.Save();
-
-                MessageBox.Show("Gespeichert! (Wird beim nächsten Spielstart angewendet)", "OK",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                bool saved = AppSettings.Save();
+                MessageBox.Show(saved
+                    ? "Einstellungen übernommen und gespeichert."
+                    : "Die Einstellungen sind übernommen, konnten aber noch nicht gespeichert werden. Das Speichern wird automatisch erneut versucht.",
+                    saved ? "Gespeichert" : "Speichern fehlgeschlagen", MessageBoxButtons.OK,
+                    saved ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
             };
 
             bottom.Controls.Add(btnBack);

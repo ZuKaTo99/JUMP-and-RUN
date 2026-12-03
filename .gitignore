@@ -28,3 +28,6 @@ Desktop.ini
 
 # macOS
 .DS_Store
+
+# Isolated regression results
+TestResults/

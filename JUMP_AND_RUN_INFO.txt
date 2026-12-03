@@ -39,6 +39,33 @@ Das Spiel enthält aktuell:
 - Achievements
 - normale, lila, bewegliche und fallende Plattformen
 
+Fehlerbehebungen im Arbeitsstand vom 03.12.2026
+- Lava gilt ab Run-Start; Start auf einer sicheren Plattform.
+- Hauptstrecke berücksichtigt Höhe, Wind, Geschwindigkeit und Bewegungsbereiche.
+- Braune Plattformen brechen nach 0,24 bis 0,32 Sekunden ein.
+- Landebereiche, Hindernisbreiten, Coin-Reihen und obere Routen wurden überarbeitet.
+- Hindernisse reservieren einen aus Anflughöhe und Lauftempo berechneten Landebereich.
+- Rückwege von oberen Plattformen halten die Fallbahn einschließlich Wind und Landepuffer frei.
+- Obere Plattformen meiden den gesamten Fahrbereich beweglicher Plattformen.
+- Achievement-/Event-Meldungen erscheinen einzeln unter den normalen Plattformen.
+- Während der Run-Zusammenfassung warten Meldungen mit unverbrauchter Anzeigezeit.
+- Checkpoints sichern auch zukünftige Strecke, Generatorzustand und obere Routen.
+- Eingesammelte Checkpoint-Pickups bleiben verbraucht; IDs bleiben beim Verschieben erhalten.
+- Kollisionen mit fahrenden Plattformen sowie Quetschungen und Float-Kontakte korrigiert.
+- Laser-/Stampfer-Phasen behalten Restzeit über Schaltpunkte hinweg; Position und Zustand bleiben synchron.
+- Fokusverlust, Pause und gehaltene Eingabetasten werden sauber behandelt.
+- Profilnamen sind kollisionsfrei; alte Speicherformate werden migriert.
+- Highscore-Einträge einzeln löschen; Stats und Profile werden atomar geschrieben.
+- Fehlgeschlagene Einstellungs-/Profil-Writes werden erneut versucht; Menü zeigt den echten Speicherstatus.
+- Fenster-/Vollbildwechsel verschieben die Welt einschließlich Effekten und Checkpoints.
+- HUD und Popups passen sich kleineren Fenstern an; wartende Popups verlieren keine Anzeigezeit.
+- Optische Effekte verwenden einen eigenen Zufallsgenerator.
+- Spieleffekte für Sprung, Dash, Coins, PowerUps, Checkpoints, Tod und Erfolge.
+- Lautstärke 0 schaltet Spieleffekte stumm; Tonvorschau im Einstellungsmenü.
+- Dauerhaftes Testprojekt: Tests/RegressionTests.csproj, Anleitung: Tests/README.txt.
+- Grafikressourcen werden beim Schließen und bei direktem Dispose freigegeben.
+- Versionsnummer und Theme-Wechsel alle 300m bleiben erhalten.
+
 Änderungen in V5.6.9
 - Erste kleine Missionsziele / Challenges eingebaut.
 - Pro Run werden 3 zufällige Missionen aus einem kleinen Pool angezeigt.
@@ -95,21 +122,20 @@ Bestehende Fixes aus V5.6.1 bis V5.6.4
 - Event-Popups sind optisch anders als Achievement-Popups.
 - Aktive PowerUps werden nicht mehr oben links in der Statistikbox versteckt, sondern unten links bei der Dash-Anzeige angezeigt.
 
-Noch gezielt testen
-- Spiel in Visual Studio starten und prüfen, ob V5.6.9 angezeigt wird.
-- Dash mit SHIFT testen.
-- Dash-Cooldown-Anzeige unten links testen.
-- Magnet, Shield und Score x2 einsammeln und Anzeige prüfen.
-- Laser-, Stomper- und Wind-Event prüfen. Besonders: Stomper-/Laser-Event soll nach mehreren Hindernissen wirken, nicht nach nur einem Objekt.
-- Prüfen, ob nach überstandener Event-Phase der Abschluss-Toast erscheint und +Score/+Coins vergeben werden.
-- Missions-Widget rechts oben prüfen. Es sollen pro Run 3 Missionen angezeigt werden.
-- Missionen testen: Coins sammeln, Events überleben, Dash nutzen, PowerUps sammeln und 1000m ohne Tod.
-- Prüfen, ob Missionen nur einmal belohnt werden und danach als fertig angezeigt werden.
-- Prüfen, ob bei Tod während eines Events keine Event-Belohnung vergeben wird.
-- Event-Popups mit Achievement-Popups vergleichen.
-- Checkpoint-Respawn vor fallenden Plattformen testen.
-- Lila Upper-Route-Plattformen weiter beobachten.
-- Prüfen, ob irgendwo noch große Lücken ohne faire Lösung entstehen.
+Prüfungen im aktuellen Arbeitsstand
+- Letzter Prüflauf: 03.12.2026, Debug und Release erfolgreich gebaut; --gameplay bestanden.
+- Release: über 20000 Streckenverbindungen aus 48 Zufallsfolgen, 768 Hindernis-Durchläufe und 300000 Physikschritte bestanden.
+- Wiederverwendbare Tests in Tests/RegressionTests.csproj ausführen.
+- Gesperrte Dateien, Profiltrennung, Popup-Mischungen und Lautstärkedaten werden geprüft.
+- Streckentests verwenden feste Zufallsfolgen und drei Windrichtungen.
+- 768 Hindernis-Durchläufe prüfen konkrete Eingabefolgen in der echten Spielphysik.
+- Zusammenhängende 50m-Testsequenz prüft zusätzlich Coins, Tod und Checkpoint-Respawn.
+- 24 durchlaufene Rückwege von oberen Plattformen prüfen beide Modi, zwei Tempi und drei Winde.
+- Längere Eingabeläufe sind als Diagnosemodus dokumentiert; deren Abbruch wird nicht als Bugbeweis gewertet.
+- Langzeittest misst Objektzahlen, verwalteten Speicher, GDI-Handles und Update-Zeit.
+- Viewport-, Checkpoint-, HUD- und Vollbildregressionen sind dauerhaft enthalten.
+- PNG-Ausgaben zur Sichtkontrolle; long-run.csv enthält die Messwerte des jeweiligen Rechners.
+- Reales Spielgefühl und Hörprobe zusätzlich im Spiel beurteilen; diese ersetzen keine automatisierten Prüfungen.
 
 Technische Hinweise
 - Solution: JUMP and RUN.sln

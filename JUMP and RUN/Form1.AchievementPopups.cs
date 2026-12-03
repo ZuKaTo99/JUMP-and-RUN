@@ -15,17 +15,16 @@ namespace JUMP_and_RUN
         private Font _achBadgeFont;
         private StringFormat _achCenterFormat;
 
-        // Achievement Toasts: mittig zentriert (passt so am besten)
-        private const int PopupW = 500;
-        private const int PopupH = 110;
-        private const int PopupSpacing = 12;
+        // Meldungen bleiben unterhalb der regulären Landeflächen.
+        private const int PopupW = 430;
+        private const int PopupH = 78;
 
         private const float TIn = 0.16f;
         private const float THold = 2.85f;
         private const float TOut = 0.28f;
 
         private const int MaxQueue = 10;
-        private const int MaxVisible = 2;
+        private const int MaxVisible = 1;
 
         private void InitAchievementPopups()
         {
@@ -118,10 +117,11 @@ namespace JUMP_and_RUN
 
         private void UpdateAchievementPopups(float dt)
         {
-            if (_achievementPopupQueue.Count == 0)
+            if (_achievementPopupQueue.Count == 0 || _summaryTimer > 0f)
                 return;
 
-            for (int i = _achievementPopupQueue.Count - 1; i >= 0; i--)
+            // Wartende Meldungen behalten ihre volle Anzeigezeit.
+            for (int i = Math.Min(MaxVisible, _achievementPopupQueue.Count) - 1; i >= 0; i--)
             {
                 var p = _achievementPopupQueue[i];
                 p.Age += dt;
@@ -135,18 +135,32 @@ namespace JUMP_and_RUN
 
         private void DrawAchievementPopups(Graphics g)
         {
-            if (_achievementPopupQueue.Count == 0)
+            if (_achievementPopupQueue.Count == 0 || _summaryTimer > 0f)
                 return;
 
             InitAchievementPopups();
 
-            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var saved = g.Save();
+            try
+            {
+                g.ScaleTransform(PopupScale, PopupScale);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                int visible = Math.Min(MaxVisible, _achievementPopupQueue.Count);
+                for (int i = 0; i < visible; i++)
+                    DrawPopup(g, _achievementPopupQueue[i], i);
+            }
+            finally { g.Restore(saved); }
+        }
 
-            int visible = Math.Min(MaxVisible, _achievementPopupQueue.Count);
-            for (int i = 0; i < visible; i++)
-                DrawPopup(g, _achievementPopupQueue[i], i);
+        private float PopupScale => Math.Max(0.01f, HudScale);
 
-            g.SmoothingMode = SmoothingMode.None;
+        private RectangleF PopupRect(int index)
+        {
+            if (index != 0 || _achievementPopupQueue.Count == 0) return RectangleF.Empty;
+            var popup = _achievementPopupQueue[0];
+            float slide = (1f - EaseOut(Clamp01(popup.Age / TIn))) * 8f;
+            return new RectangleF(HudViewport.Width - PopupW - HudEdgeSafeMargin,
+                HudViewport.Height - PopupH - 16f + slide, PopupW, PopupH);
         }
 
         private void DrawPopup(Graphics g, AchievementPopup p, int index)
@@ -160,25 +174,11 @@ namespace JUMP_and_RUN
             int a = (int)(aF * 245f);
             if (a < 6) return;
 
-            int visible = Math.Min(MaxVisible, _achievementPopupQueue.Count);
-            float totalH = (visible * PopupH) + ((visible - 1) * PopupSpacing);
-
             bool isEvent = p.Kind == PopupKind.Event;
             bool isEventComplete = p.Kind == PopupKind.EventComplete;
             bool isMission = p.Kind == PopupKind.Mission;
             bool isWidePopup = isEvent || isEventComplete || isMission;
-
-            float popupW = isWidePopup ? 560f : PopupW;
-            float popupH = isWidePopup ? 96f : PopupH;
-
-            float x = (ClientSize.Width - popupW) * 0.5f;
-            float y0 = isWidePopup
-                ? Math.Max(82f, ClientSize.Height * 0.22f)
-                : (ClientSize.Height - totalH) * 0.5f;
-
-            float slide = (1f - EaseOut(inT)) * (isWidePopup ? 22f : 10f);
-            float y = y0 + (index * (popupH + PopupSpacing)) - slide;
-            RectangleF rect = new RectangleF(x, y, popupW, popupH);
+            RectangleF rect = PopupRect(index);
 
             Color neon;
             Color glowColor;
@@ -233,7 +233,7 @@ namespace JUMP_and_RUN
                 g.DrawPath(border, path);
 
                 // Badge
-                RectangleF badgeRect = new RectangleF(rect.X + 14, rect.Y + 14, isWidePopup ? 170f : 150f, 24);
+                RectangleF badgeRect = new RectangleF(rect.X + 12, rect.Y + 8, 170f, 18f);
                 using (var badgePath = RoundedRect(badgeRect, 11f))
                 using (var badgeFill = new SolidBrush(neon))
                 using (var badgeText = new SolidBrush(isWidePopup ? Color.FromArgb(a, 0, 20, 25) : Color.FromArgb(a, 0, 0, 0)))
@@ -246,13 +246,18 @@ namespace JUMP_and_RUN
                 using (var titleBrush = new SolidBrush(Color.FromArgb(a, 250, 250, 250)))
                 using (var subBrush = new SolidBrush(Color.FromArgb((int)(a * 0.95f), 220, 220, 220)))
                 {
-                    RectangleF titleRect = new RectangleF(rect.X + 14, rect.Y + 44, rect.Width - 28, 28);
-                    RectangleF subRect = new RectangleF(rect.X + 14, rect.Y + (isWidePopup ? 68f : 74f), rect.Width - 28, 24);
-
-                    g.DrawString(p.Title, _achTitleFont, titleBrush, titleRect);
-
-                    if (!string.IsNullOrWhiteSpace(p.Subtitle))
-                        g.DrawString(p.Subtitle, _achSubFont, subBrush, subRect);
+                    bool achievement = p.Kind == PopupKind.Achievement;
+                    string title = achievement && !string.IsNullOrWhiteSpace(p.Subtitle) ? p.Subtitle : p.Title;
+                    string subtitle = achievement ? p.Title : p.Subtitle;
+                    RectangleF titleRect = new RectangleF(rect.X + 12, rect.Y + 28, rect.Width - 24, 25);
+                    RectangleF subRect = new RectangleF(rect.X + 12, rect.Y + 53, rect.Width - 24, 20);
+                    using (var titleFormat = new StringFormat { FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
+                    using (var subFormat = new StringFormat { FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
+                    {
+                        g.DrawString(title, _achTitleFont, titleBrush, titleRect, titleFormat);
+                        if (!string.IsNullOrWhiteSpace(subtitle))
+                            g.DrawString(subtitle, _achSubFont, subBrush, subRect, subFormat);
+                    }
                 }
             }
         }

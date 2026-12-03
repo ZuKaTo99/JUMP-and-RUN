@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace JUMP_and_RUN
 {
@@ -235,18 +236,10 @@ namespace JUMP_and_RUN
         }
 
         private static string ActivePlayerKey()
-        {
-            string name = AppSettings.PlayerName;
-            if (string.IsNullOrWhiteSpace(name)) name = "Spieler";
+            => PlayerProfiles.Key(AppSettings.PlayerName);
 
-            name = (name ?? "").Trim();
-            if (name.Length == 0) name = "Spieler";
-            if (name.Length > 18) name = name.Substring(0, 18);
-
-            name = name.Replace("|", "_").Replace("\t", " ");
-
-            return NormalizeKey(name);
-        }
+        internal static string LegacyPlayerKey(string name)
+            => NormalizeKey(PlayerProfiles.CleanName(name));
 
         private static string NormalizeKey(string name)
         {
@@ -286,7 +279,7 @@ namespace JUMP_and_RUN
         private static string BaseDir()
         {
             string dir = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                GameStorage.LocalAppData,
                 "JUMP_and_RUN"
             );
 
@@ -323,6 +316,14 @@ namespace JUMP_and_RUN
                 string target = PlayerPath(playerKey);
                 if (System.IO.File.Exists(target)) return;
 
+                string name = PlayerProfiles.CleanName(AppSettings.PlayerName);
+                string[] previous = PlayerProfiles.ReadLegacyFile(PlayerPath(LegacyPlayerKey(name)), name, LegacyPlayerKey);
+                if (previous != null)
+                {
+                    PlayerProfiles.WriteAllLines(target, new[] { "PlayerName=" + name }.Concat(previous));
+                    return;
+                }
+
                 string legacy = LegacyPath();
                 if (!System.IO.File.Exists(legacy)) return;
 
@@ -330,7 +331,7 @@ namespace JUMP_and_RUN
                 if (System.IO.File.Exists(flag)) return;
 
                 // einmalig migrieren: alt -> Spieler-Datei
-                System.IO.File.Copy(legacy, target, false);
+                PlayerProfiles.WriteAllLines(target, new[] { "PlayerName=" + name }.Concat(System.IO.File.ReadAllLines(legacy)));
 
                 try
                 {
@@ -413,6 +414,7 @@ namespace JUMP_and_RUN
                 {
                     var lines = new List<string>();
                     lines.Add("# JUMP_and_RUN Achievements");
+                    lines.Add("PlayerName=" + PlayerProfiles.CleanName(AppSettings.PlayerName));
 
                     foreach (var a in Catalog)
                     {
@@ -420,7 +422,7 @@ namespace JUMP_and_RUN
                         lines.Add(a.Id + "=" + (unlocked ? "1" : "0"));
                     }
 
-                    System.IO.File.WriteAllLines(PlayerPath(_loadedForKey ?? ActivePlayerKey()), lines);
+                    PlayerProfiles.WriteAllLines(PlayerPath(_loadedForKey ?? ActivePlayerKey()), lines);
                 }
                 catch
                 {

@@ -103,7 +103,7 @@ namespace JUMP_and_RUN
 
             btnPlay.Click += (_, __) =>
             {
-                ApplySelectedPlayer();
+                if (!ApplySelectedPlayer()) return;
 
                 Hide();
                 using (var game = new Form1())
@@ -126,7 +126,7 @@ namespace JUMP_and_RUN
 
             btnAchievements.Click += (_, __) =>
             {
-                ApplySelectedPlayer();
+                if (!ApplySelectedPlayer()) return;
                 using (var a = new AchievementsForm())
                 {
                     a.ShowDialog();
@@ -135,7 +135,7 @@ namespace JUMP_and_RUN
 
             btnShop.Click += (_, __) =>
             {
-                ApplySelectedPlayer();
+                if (!ApplySelectedPlayer()) return;
                 using (var s = new ShopForm())
                 {
                     s.ShowDialog();
@@ -145,7 +145,7 @@ namespace JUMP_and_RUN
 
             btnSettings.Click += (_, __) =>
             {
-                ApplySelectedPlayer();
+                if (!ApplySelectedPlayer()) return;
                 using (var s = new SettingsForm())
                 {
                     s.ShowDialog();
@@ -274,23 +274,26 @@ namespace JUMP_and_RUN
             }
         }
 
-        private void ApplySelectedPlayer()
+        private bool ApplySelectedPlayer()
         {
-            if (_playerCombo == null) return;
+            if (_playerCombo == null) return false;
 
-            string name = (_playerCombo.Text ?? "").Trim();
-            if (name.Length == 0) name = "Spieler";
+            string name = PlayerProfiles.CleanName(_playerCombo.Text);
 
-            // gleiche Limits wie überall, damit keine Dateinamen entgleisen
-            if (name.Length > 18) name = name.Substring(0, 18);
-            name = name.Replace("|", "_").Replace("\t", " ");
+            if (PlayerProfiles.Key(AppSettings.PlayerName) == PlayerProfiles.Key(name)
+                && string.Equals(_lastAppliedPlayer, name, StringComparison.OrdinalIgnoreCase))
+                return true;
 
-            if (string.Equals(_lastAppliedPlayer, name, StringComparison.OrdinalIgnoreCase))
-                return;
-
-            AppSettings.UsePlayer(name);
+            if (!AppSettings.UsePlayer(name))
+            {
+                MessageBox.Show(this, "Das Profil konnte nicht geladen oder gespeichert werden. Bitte versuche den Spielerwechsel erneut.",
+                    "Spielerwechsel", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
             _lastAppliedPlayer = AppSettings.PlayerName;
+            _playerCombo.Text = AppSettings.PlayerName;
             UpdateNameLabel();
+            return true;
         }
 
         private void UpdateNameLabel()
@@ -348,7 +351,7 @@ namespace JUMP_and_RUN
                 if (Directory.Exists(dir))
                 {
                     foreach (var file in Directory.GetFiles(dir, "profile_*.txt"))
-                        AddClean(set, PrettyNameFromKey(ExtractKey(file, "profile_")));
+                        AddStoredPlayer(set, file, "profile_");
 
                     foreach (var file in Directory.GetFiles(dir, "achievements_*.txt"))
                     {
@@ -360,7 +363,7 @@ namespace JUMP_and_RUN
                         if (key.Equals("migrated", StringComparison.OrdinalIgnoreCase))
                             continue;
 
-                        AddClean(set, PrettyNameFromKey(key));
+                        AddStoredPlayer(set, file, "achievements_");
                     }
                 }
             }
@@ -396,18 +399,27 @@ namespace JUMP_and_RUN
         {
             if (set == null) return;
 
-            string n = (name ?? "").Trim();
-            if (n.Length == 0) return;
-
-            // gleiches Limit wie UsePlayer, sonst "sieht" der Launcher Namen,
-            // die später sowieso abgeschnitten werden.
-            if (n.Length > 18) n = n.Substring(0, 18);
-
-            // ein paar Zeichen raus, die uns Dateiformate kaputt machen könnten
-            n = n.Replace("|", "_").Replace("\t", " ");
-
-            if (n.Length == 0) return;
+            if (string.IsNullOrWhiteSpace(name)) return;
+            string n = PlayerProfiles.CleanName(name);
+            if (set.Any(existing => PlayerProfiles.Key(existing) == PlayerProfiles.Key(n))) return;
             set.Add(n);
+        }
+
+        private static void AddStoredPlayer(HashSet<string> set, string path, string prefix)
+        {
+            try
+            {
+                string key = ExtractKey(path, prefix);
+                string name = PlayerProfiles.StoredName(File.ReadLines(path));
+                name = name ?? PlayerProfiles.NameFromKey(key);
+                if (name == null && !set.Any(existing =>
+                    string.Equals(prefix == "profile_" ? AppSettings.LegacyPlayerKey(existing) : AchievementStore.LegacyPlayerKey(existing),
+                        key, StringComparison.OrdinalIgnoreCase)))
+                    name = PrettyNameFromKey(key);
+                if (name != null) AddClean(set, name);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         private static string ExtractKey(string path, string prefix)

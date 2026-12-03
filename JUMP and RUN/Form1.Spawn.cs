@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -10,6 +10,10 @@ namespace JUMP_and_RUN
 {
     public partial class Form1 : Form
     {
+        private const float MainPlatformMinGap = 32f;
+        private const float MainPlatformMaxRise = 65f;
+        private const float HazardEdgeClearance = playerW + 16f;
+
         private void SpawnPlatformsIfNeeded()
         {
             SpawnPlatformsUntil(cameraX + ClientSize.Width + SpawnAhead);
@@ -17,21 +21,21 @@ namespace JUMP_and_RUN
 
         private void SpawnPlatformsUntil(float targetX)
         {
-            float groundTop = ClientSize.Height - GroundHeight;
+            float groundTop = _platforms[0].Top;
 
-            int safe = 0;
-            while (_nextPlatformX < targetX && safe < 2000)
-            {
+            while (_lastPlatform.Right < targetX)
                 SpawnNextSection(groundTop);
-                safe++;
-            }
+        }
+
+        private float PlatformDifficulty(float x)
+        {
+            float baseDiff = (x - runStartX) / 9000f;
+            return Clamp(baseDiff + DifficultyBoost(), 0f, 1f);
         }
 
         private void SpawnNextSection(float groundTop)
         {
-            float baseDiff = (float)Math.Min(1.0, _nextPlatformX / 9000.0);
-            float diff = Clamp(baseDiff + DifficultyBoost(), 0f, 1f);
-
+            float diff = PlatformDifficulty(_lastPlatform.Right);
             SectionKind kind = PickSectionKind(diff);
 
             if (kind == SectionKind.Hard) _chunksSinceHard = 0;
@@ -56,88 +60,29 @@ namespace JUMP_and_RUN
                 if (isEnd) endPlat = p;
             }
 
-            // Checkpoint-Logik: Hard immer versuchen, Normal gelegentlich
-            if (kind == SectionKind.Hard)
-                TrySpawnCheckpoint(endPlat, force: false);
-            else if (kind == SectionKind.Normal && _rng.NextDouble() < 0.18 + Math.Min(0.18, _difficultyTier * 0.01))
-                TrySpawnCheckpoint(endPlat, force: false);
+            bool checkpointDue = endPlat.Left - _lastCheckpointPlacedAtX >= 2600f;
+            bool preferCheckpoint = kind == SectionKind.Hard
+                || (kind == SectionKind.Normal && _rng.NextDouble() < 0.18 + Math.Min(0.18, _difficultyTier * 0.01));
 
-            // kleine Garantie: wenn lange kein CP kam, dann erzwingen
-            if (_nextPlatformX - _lastCheckpointPlacedAtX > 2600f)
-                TrySpawnCheckpoint(endPlat, force: true);
+            if (checkpointDue || (preferCheckpoint && endPlat.Left - _lastCheckpointPlacedAtX >= 1600f))
+                SpawnCheckpoint(endPlat);
         }
 
-        private void TrySpawnCheckpoint(RectangleF plat, bool force)
+        private void SpawnCheckpoint(RectangleF plat)
         {
-            plat = ResolveCheckpointPlatform(plat);
-
-            if (plat.Width < 200f) return;
-            if (!force && plat.X < _lastCheckpointPlacedAtX + 1600f) return;
-            if (_checkpointCountThisRun >= 60) return;
-
-            float w = 26f;
-            float h = 90f;
-
-            float x = plat.X + plat.Width * 0.70f - w / 2f;
-            float padding = 18f;
-            if (x < plat.X + padding) x = plat.X + padding;
-            if (x + w > plat.Right - padding) x = plat.Right - padding - w;
-
-            RectangleF cpRect = new RectangleF(x, plat.Y - h, w, h);
-            _checkpoints.Add(new Checkpoint { Rect = cpRect, Id = _checkpointCountThisRun });
-
-            _checkpointCountThisRun++;
-            _lastCheckpointPlacedAtX = plat.X;
-        }
-
-        private RectangleF ResolveCheckpointPlatform(RectangleF preferred)
-        {
-            if (IsStaticGameplayPlatform(preferred) && !HasAnyObstacleOnPlatform(preferred))
-                return preferred;
-
-            float refX = preferred.Width > 0f ? preferred.X : _nextPlatformX;
-            RectangleF best = RectangleF.Empty;
-            float bestX = float.MinValue;
-
-            for (int i = 1; i < _platforms.Count; i++)
+            const float width = 26f;
+            const float height = 90f;
+            float x = plat.Left + plat.Width * 0.7f - width * 0.5f;
+            _checkpoints.Add(new Checkpoint
             {
-                RectangleF p = _platforms[i];
-                if (p.Width < 200f) continue;
-                if (p.X < refX - 1250f) continue;
-                if (p.X > refX + 380f) continue;
-                if (HasAnyObstacleOnPlatform(p)) continue;
-
-                if (p.X > bestX)
-                {
-                    best = p;
-                    bestX = p.X;
-                }
-            }
-
-            return best;
+                Rect = new RectangleF(x, plat.Top - height, width, height),
+                Id = _nextCheckpointId++
+            });
+            _lastCheckpointPlacedAtX = plat.Left;
         }
 
-        private bool IsStaticGameplayPlatform(RectangleF candidate)
-        {
-            if (candidate.Width <= 0f) return false;
-
-            for (int i = 1; i < _platforms.Count; i++)
-            {
-                RectangleF p = _platforms[i];
-
-                if (Math.Abs(p.X - candidate.X) < 0.1f &&
-                    Math.Abs(p.Y - candidate.Y) < 0.1f &&
-                    Math.Abs(p.Width - candidate.Width) < 0.1f &&
-                    Math.Abs(p.Height - candidate.Height) < 0.1f)
-                    return true;
-            }
-
-            return false;
-        }
-
-        // Fall-Plattformen: schneller
-        private const float FallingDelayMin = 0.26f;
-        private const float FallingDelayRand = 0.22f;
+        private const float FallingDelayMin = 0.24f;
+        private const float FallingDelayMax = 0.32f;
         private const float FallingGravity = 2100f;
         private const float FallingVelCap = 1200f;
 
@@ -149,97 +94,83 @@ namespace JUMP_and_RUN
             if (kind == SectionKind.Easy) { widthMin += 30f; widthMax += 40f; }
             else if (kind == SectionKind.Hard) { widthMin -= 25f; widthMax -= 45f; }
 
-            float width = Rand(widthMin, widthMax);
-            if (width < 110f) width = 110f;
-
-            float maxRise = 55f + diff * 20f;
-            float maxDrop = 120f + diff * 160f;
-
-            if (kind == SectionKind.Easy) { maxRise *= 0.75f; maxDrop *= 0.75f; }
-            else if (kind == SectionKind.Hard) { maxRise *= 1.15f; maxDrop *= 1.10f; }
-
-            float maxJump = MaxJumpHeightPx(JumpImpulse);
-            if (maxRise > maxJump - 12f) maxRise = maxJump - 12f;
-            if (maxRise < 28f) maxRise = 28f;
-
-            float deltaY = Rand(-maxRise, maxDrop);
-            if (_nextPlatformX < 800f) deltaY = Rand(-25f, 25f);
-
-            float topY = _lastPlatformTopY + deltaY;
-
-            float minTop = groundTop - (170f + diff * 70f);
-            float maxTop = groundTop - 75f;
-
-            topY = Clamp(topY, minTop, maxTop);
-
-            float deltaUp = _lastPlatformTopY - topY;
-
-            // Speed wird für die Gap-Berechnung berücksichtigt (damit 350m-Speedups fair bleiben)
-            float metersAtSpawn = (_nextPlatformX - runStartX) / PxPerMeter;
-            if (metersAtSpawn < 0f) metersAtSpawn = 0f;
-            float speedForSpawn = SpeedAtMeters(metersAtSpawn);
-
-            // Pads sind ein Bonus (mehr Flow), aber wir machen Gaps NICHT davon abhängig.
-            // Sonst entsteht selten ein "Mega-Loch", wenn man das Pad verpasst.
-            float usedImpulse = JumpImpulse;
-            float maxGap = MaxGapForDeltaUp(deltaUp, usedImpulse, speedForSpawn);
-
-            float cap = 240f + diff * 110f;
-            if (kind == SectionKind.Easy) cap *= 0.80f;
-            if (kind == SectionKind.Hard) cap *= 1.05f;
-            if (maxGap > cap) maxGap = cap;
-
-            int tries = 0;
-            while (maxGap < 80f && tries < 6)
-            {
-                topY = Math.Min(topY + 18f, maxTop);
-                deltaUp = _lastPlatformTopY - topY;
-                maxGap = MaxGapForDeltaUp(deltaUp, usedImpulse, speedForSpawn);
-                if (maxGap > cap) maxGap = cap;
-                tries++;
-            }
-
-            float gapMinBase = 85f + diff * 18f;
-            float gapMaxBase = 155f + diff * 60f;
-
-            if (_nextPlatformX < 800f) { gapMinBase = 70f; gapMaxBase = 120f; }
-            if (kind == SectionKind.Easy) { gapMinBase -= 12f; gapMaxBase -= 18f; }
-            else if (kind == SectionKind.Hard) { gapMinBase += 22f; gapMaxBase += 55f; }
-
-            float gapMax = Math.Min(gapMaxBase, maxGap);
-            float gapMin = Math.Min(gapMinBase, gapMax - 10f);
-            if (gapMin < 40f) gapMin = 40f;
-            if (gapMax < 45f) gapMax = 45f;
-
-            float bias = 0.50f;
-            if (kind == SectionKind.Easy) bias = 0.35f;
-            if (kind == SectionKind.Hard) bias = 0.70f;
-
-            float gap = Lerp(Rand(gapMin, gapMax), gapMax, bias * 0.35f);
-
-            RectangleF plat = new RectangleF(_nextPlatformX, topY, width, 20f);
-
-            bool allowHazards = true;
-            if (isEndOfSection) allowHazards = (kind != SectionKind.Hard);
+            float distanceX = _lastPlatform.Right - runStartX;
+            // Beim schnelleren Auto-Run brauchen auch kurze Sprünge genug Landefläche.
+            float minWidth = SpeedAtMeters(distanceX / PxPerMeter) * 0.38f;
+            bool hazardPhase = _activeEvent == RunEventKind.LaserPhase || _activeEvent == RunEventKind.StomperPhase;
+            if (isEndOfSection)
+                minWidth = Math.Max(220f, minWidth);
+            else if (hazardPhase)
+                minWidth = Math.Max(190f, minWidth);
+            float width = Math.Max(minWidth, Rand(widthMin, widthMax));
 
             bool makeFalling = false;
             bool makeMoving = false;
-
-            if (!isEndOfSection && plat.X > 900f && plat.Width >= 150f)
+            if (!isEndOfSection && !_lastPlatformIsDynamic && distanceX > 900f && width >= 150f)
             {
-                float tierMul = 1f + Math.Min(0.6f, _difficultyTier * 0.08f);
-
-                float fallChance = (0.035f + diff * 0.08f) * tierMul;
-                float moveChance = (0.040f + diff * 0.09f) * tierMul;
-
-                if (kind == SectionKind.Hard) { fallChance *= 1.25f; moveChance *= 1.30f; }
-                if (kind == SectionKind.Easy) { fallChance *= 0.70f; moveChance *= 0.70f; }
-
+                float tierMultiplier = 1f + Math.Min(0.6f, _difficultyTier * 0.08f);
+                float fallChance = (0.035f + diff * 0.08f) * tierMultiplier;
+                float moveChance = (0.040f + diff * 0.09f) * tierMultiplier;
                 double roll = _rng.NextDouble();
-                if (roll < fallChance) makeFalling = true;
-                else if (roll < fallChance + moveChance) makeMoving = true;
+                makeFalling = roll < fallChance;
+                makeMoving = !makeFalling && roll < fallChance + moveChance;
             }
 
+            if (makeFalling)
+                width = Math.Max(100f, SpeedAtMeters((distanceX - playerW) / PxPerMeter) * 0.34f);
+
+            bool horizontal = makeMoving && _rng.NextDouble() < 0.65;
+            float travelX = horizontal ? 16f + 6f * diff : 0f;
+            float travelY = makeMoving && !horizontal ? 14f + 8f * diff : 0f;
+
+            float maxRise = 36f + diff * 16f;
+            if (kind == SectionKind.Hard) maxRise += 10f;
+            float deltaY = distanceX < 800f ? Rand(-22f, 25f) : Rand(-maxRise, 45f + diff * 20f);
+            float upperLimit = groundTop - (170f + diff * 40f) + travelY;
+            float lowerLimit = groundTop - 75f - travelY;
+            if (makeFalling) lowerLimit -= 40f;
+            float departureY = _lastPlatform.Top + _lastPlatformTravelY;
+            float topY = Clamp(_lastPlatform.Top + deltaY, Math.Max(upperLimit, departureY - MainPlatformMaxRise + travelY), lowerLimit);
+
+            // Beide Bewegungsbereiche gehen in die Lücke ein, auch wenn die Plattformen gerade anders stehen.
+            float motionAllowance = _lastPlatformTravelX + travelX;
+            bool fromFalling = _lastPlatformIsDynamic
+                && _fallingPlatforms.Any(platform => platform.OriginalRect == _lastPlatform);
+            // Der nächste Sprung muss schon vor dem Einbrechen erreichbar sein.
+            float earlyTakeoffDistance = fromFalling
+                ? Math.Max(0f, _lastPlatform.Width - RouteSpeedAt(_lastPlatform.Left - playerW) * (FallingDelayMin - 3f * FixedDt))
+                : 0f;
+            float minGap = (_lastPlatform.Left < runStartX ? playerW + 16f : MainPlatformMinGap) + motionAllowance;
+            float gapDepartureX = _lastPlatform.Right - earlyTakeoffDistance;
+            float gapLimit = MaxGapForDeltaUp(departureY - (topY - travelY), gapDepartureX) - motionAllowance - earlyTakeoffDistance;
+            if (gapLimit < minGap)
+            {
+                topY = lowerLimit;
+                gapLimit = MaxGapForDeltaUp(departureY - (topY - travelY), gapDepartureX) - motionAllowance - earlyTakeoffDistance;
+            }
+
+            float desiredGap = 62f + diff * 38f;
+            if (kind == SectionKind.Hard) desiredGap += 18f;
+            float gap = Math.Min(gapLimit, Rand(Math.Max(minGap, desiredGap - 27f), Math.Max(minGap, desiredGap)));
+            float nextX = _lastPlatform.Right + gap;
+            if (!makeFalling)
+            {
+                // Rückenwind verlängert den Sprung: Auch nach kurzen braunen Blöcken
+                // muss auf dem nächsten festen/beweglichen Block genug Landefläche bleiben.
+                float longestDeltaUp = _lastPlatform.Top - _lastPlatformTravelY - (topY + travelY);
+                float flight = JumpImpulse / Gravity + (float)Math.Sqrt(2f * Math.Max(0f,
+                    MaxJumpHeightPx(JumpImpulse) - longestDeltaUp) / (Gravity * FallGravityMultiplier));
+                float fastestSpeed = SpeedAtMeters(distanceX / PxPerMeter) + WindPush;
+                float earliestTakeoffX = _lastPlatform.Left + _lastPlatformTravelX - playerW + 2f;
+                width = Math.Max(width, earliestTakeoffX + fastestSpeed * flight + 16f - (nextX - travelX));
+            }
+            if (!makeFalling && !makeMoving && !isEndOfSection && distanceX > 650f)
+            {
+                float landing = LandingClearanceFromLink(_lastPlatform, new RectangleF(nextX, topY, width, 20f),
+                    _lastPlatformTravelX, _lastPlatformTravelY, fromFalling);
+                width = Math.Max(width, landing + 44f + HazardEdgeClearance);
+            }
+            RectangleF plat = new RectangleF(nextX, topY, width, 20f);
             if (makeFalling)
             {
                 _fallingPlatforms.Add(new FallingPlatform
@@ -248,56 +179,24 @@ namespace JUMP_and_RUN
                     OriginalRect = plat,
                     Triggered = false,
                     Timer = 0f,
-                    Delay = FallingDelayMin + Rand(0f, FallingDelayRand),
+                    Delay = Rand(FallingDelayMin, FallingDelayMax),
                     VelY = 0f
                 });
             }
             else if (makeMoving)
             {
-                bool horizontal = (_rng.NextDouble() < 0.80);
-
-                float range = 70f + diff * 90f;
-                if (kind == SectionKind.Easy) range *= 0.80f;
-                if (kind == SectionKind.Hard) range *= 1.10f;
-                if (range > 170f) range = 170f;
-
-                float speed = 65f + diff * 95f;
-                if (kind == SectionKind.Hard) speed *= 1.12f;
-
-                speed *= (1f + Math.Min(0.35f, _difficultyTier * 0.05f));
-                if (speed > 185f) speed = 185f;
-
                 MovingPlatform mp = new MovingPlatform
                 {
                     Rect = plat,
                     OriginalRect = plat,
                     Horizontal = horizontal,
-                    Speed = speed,
-                    Dir = 1
+                    Speed = 55f + diff * 25f,
+                    Dir = 1,
+                    MinX = plat.X - travelX,
+                    MaxX = plat.X + travelX,
+                    MinY = plat.Y - travelY,
+                    MaxY = plat.Y + travelY
                 };
-
-                if (horizontal)
-                {
-                    mp.MinX = plat.X - range;
-                    mp.MaxX = plat.X + range;
-                    mp.MinY = plat.Y;
-                    mp.MaxY = plat.Y;
-                }
-                else
-                {
-                    float vr = 30f + diff * 45f;
-                    if (vr > 70f) vr = 70f;
-
-                    mp.MinY = plat.Y - vr;
-                    mp.MaxY = plat.Y + vr;
-                    mp.MinX = plat.X;
-                    mp.MaxX = plat.X;
-
-                    float maxAllowedTop = groundTop - 75f;
-                    if (mp.MaxY > maxAllowedTop) mp.MaxY = maxAllowedTop;
-                    if (mp.MinY > mp.MaxY) mp.MinY = mp.MaxY;
-                }
-
                 _movingPlatforms.Add(mp);
             }
             else
@@ -305,7 +204,7 @@ namespace JUMP_and_RUN
                 _platforms.Add(plat);
 
                 // Ice Plattform (nur normale Plattformen)
-                if (plat.X > 950f && plat.Width >= 160f)
+                if (plat.X - runStartX > 950f && plat.Width >= 160f)
                 {
                     float iceChance = 0.04f + diff * 0.07f;
                     if (kind == SectionKind.Hard) iceChance *= 1.15f;
@@ -313,96 +212,80 @@ namespace JUMP_and_RUN
                         AddIcePlatform(plat);
                 }
             }
+            var platformBounds = InflateRect(plat, travelX, travelY);
+            _coins.RemoveAll(coin => platformBounds.IntersectsWith(coin.Rect));
+            _powerups.RemoveAll(powerUp => platformBounds.IntersectsWith(powerUp.Rect));
+            _topBonuses.RemoveAll(bonus => platformBounds.IntersectsWith(bonus.Rect));
 
-
-            TrySpawnCoinOnPlatform(plat, diff, kind);
-
-            bool hasPad = TrySpawnBouncePadOnPlatform(plat, diff, kind, isEndOfSection, makeFalling);
-            _boostNextGap = false;
-
-            if (allowHazards && !makeFalling)
-                TrySpawnObstaclePack(plat, diff, kind, hasPad);
-
-            TrySpawnPowerUpOnPlatform(plat, diff, kind, isEndOfSection, makeFalling, hasPad);
-
-            // Upper/Multi-Route Add-Ons: auch wenn die Plattform später horizontal bewegt wird,
-            // darf darüber eine Route entstehen. Falling-Plattformen meiden wir, sonst wird’s unfair.
-            if (!isEndOfSection && !makeFalling)
+            bool isStatic = !makeFalling && !makeMoving;
+            if (isStatic)
             {
-                TrySpawnTopRouteAddOn(plat, groundTop, diff, kind);
-                TrySpawnSkyCluster(plat, groundTop, diff, kind);
+                bool hasPad = TrySpawnBouncePadOnPlatform(plat, diff, kind, isEndOfSection);
+                if (!isEndOfSection && !hasPad && !HasBlockingEventObstacleOnPlatform(plat))
+                    TrySpawnObstaclePack(plat, diff, kind);
+
+                TrySpawnCoinOnPlatform(plat, diff, kind);
+                TrySpawnPowerUpOnPlatform(plat, diff, kind, isEndOfSection);
+
+                if (!isEndOfSection && !hasPad && !HasBlockingEventObstacleOnPlatform(plat))
+                {
+                    TrySpawnTopRouteAddOn(plat, groundTop, diff, kind);
+                    TrySpawnSkyCluster(plat, groundTop, diff, kind);
+                }
             }
 
-
-            _lastPlatformTopY = topY;
             _lastPlatform = plat;
-
-            _nextPlatformX = plat.Right + gap;
+            _lastPlatformTravelX = travelX;
+            _lastPlatformTravelY = travelY;
+            _lastPlatformIsDynamic = !isStatic;
             return plat;
+        }
+
+        private void SpawnCoin(float x, float y, float size)
+        {
+            var rect = new RectangleF(x, y, size, size);
+            if (PickupSpaceClear(rect))
+                _coins.Add(new CoinPickup(_nextPickupId++, rect));
         }
 
         private void TrySpawnCoinOnPlatform(RectangleF plat, float diff, SectionKind kind)
         {
-            if (plat.X < 520f) return;
+            if (plat.X - runStartX < 420f) return;
 
-            // etwas häufiger + Cluster-Chance -> Magnet lohnt sich
-            float chance = (0.14f + diff * 0.18f);
-            if (chance > 0.45f) chance = 0.45f;
+            float chance = 0.24f + diff * 0.20f;
+            if (kind == SectionKind.Easy) chance += 0.08f;
+            if (_rng.NextDouble() >= chance) return;
 
-            if (kind == SectionKind.Easy) chance *= 1.05f;
-            if (kind == SectionKind.Hard) chance *= 1.10f;
-
-            if (_rng.NextDouble() > chance) return;
-
-            float coinSize = 18f;
-
-            bool edgeBias = _rng.NextDouble() < 0.65f;
-
-            float minX = plat.X + 26f;
-            float maxX = plat.Right - 26f - coinSize;
-            if (maxX <= minX) return;
-
-            float x;
-            if (edgeBias)
+            int count = _rng.NextDouble() < 0.40 + diff * 0.25 ? 3 : 2;
+            float y = plat.Top - Rand(27f, 52f);
+            if (HasBlockingEventObstacleOnPlatform(plat))
             {
-                if (_rng.NextDouble() < 0.5)
-                    x = plat.X + Rand(10f, 42f);
-                else
-                    x = plat.Right - coinSize - Rand(10f, 42f);
-            }
-            else
-            {
-                x = Rand(minX, maxX);
+                // Auf Hindernisplattformen markieren Coins den freien Landebereich.
+                SpawnCoin(plat.Left + 17f, plat.Top - 30f, 18f);
+                SpawnCoin(plat.Right - 35f, plat.Top - 30f, 18f);
+                return;
             }
 
-            float y = plat.Y - Rand(55f, 105f);
-            if (_rng.NextDouble() < 0.18) y = plat.Y - Rand(35f, 55f);
+            SpawnCoinRow(plat, count, y, 26f, 7f);
+        }
 
-            int count = 1;
-            if (_rng.NextDouble() < (0.22 + diff * 0.18)) count = 2;
-            if (_rng.NextDouble() < (0.10 + diff * 0.10)) count = 3;
-
-            float spacing = 22f;
-            float startX = x - (count - 1) * spacing * 0.5f;
+        private void SpawnCoinRow(RectangleF platform, int count, float y, float spacing, float arc)
+        {
+            const float size = 18f;
+            const float edge = 12f;
+            count = Math.Min(count, 1 + (int)((platform.Width - 2f * edge - size) / spacing));
+            float start = platform.Left + (platform.Width - size - (count - 1) * spacing) * 0.5f;
 
             for (int i = 0; i < count; i++)
             {
-                float cx = startX + i * spacing;
-                cx = Clamp(cx, plat.X + 10f, plat.Right - coinSize - 10f);
-
-                float cy = y;
-                if (count == 3 && i == 1) cy -= 12f; // kleines "Bogen"-Pattern
-
-                _coins.Add(new RectangleF(cx, cy, coinSize, coinSize));
+                float height = count > 1 ? arc * (float)Math.Sin(Math.PI * i / (count - 1)) : 0f;
+                SpawnCoin(start + i * spacing, y - height, size);
             }
         }
-
-
-        private bool TrySpawnBouncePadOnPlatform(RectangleF plat, float diff, SectionKind kind, bool isEnd, bool isFalling)
+        private bool TrySpawnBouncePadOnPlatform(RectangleF plat, float diff, SectionKind kind, bool isEnd)
         {
-            if (isFalling) return false;
             if (isEnd) return false;
-            if (plat.X < 900f) return false;
+            if (plat.X - runStartX < 900f) return false;
             if (plat.Width < 180f) return false;
 
             float chance = 0.035f + diff * 0.08f;
@@ -415,22 +298,25 @@ namespace JUMP_and_RUN
             float padH = 12f;
 
             float x = plat.X + plat.Width * 0.72f - padW / 2f;
-            float minX = plat.X + 65f;
+            float minX = plat.X + Math.Max(65f, MainRouteLandingClearance(plat));
             float maxX = plat.Right - 65f - padW;
+            if (maxX < minX) return false;
             x = Clamp(x, minX, maxX);
 
             float y = plat.Y - padH;
+            var rect = new RectangleF(x, y, padW, padH);
+            if (!ObstacleSpaceClear(rect)) return false;
 
             _pads.Add(new BouncePad
             {
-                Rect = new RectangleF(x, y, padW, padH),
+                Rect = rect,
                 Impulse = PadImpulse
             });
 
             return true;
         }
 
-        private void TrySpawnObstaclePack(RectangleF plat, float diff, SectionKind kind, bool hasPad)
+        private void TrySpawnObstaclePack(RectangleF plat, float diff, SectionKind kind)
         {
             bool eventHazardPhase = _activeEvent == RunEventKind.LaserPhase || _activeEvent == RunEventKind.StomperPhase;
 
@@ -444,13 +330,12 @@ namespace JUMP_and_RUN
                 if (_hazardCooldown > 0) return;
             }
 
-            if (plat.X < 650f) return;
+            if (plat.X - runStartX < 650f) return;
             if (plat.Width < 170f) return;
 
             float baseChance = 0.12f + diff * 0.26f;
             if (kind == SectionKind.Easy) baseChance *= 0.75f;
             if (kind == SectionKind.Hard) baseChance *= 1.35f;
-            if (hasPad && !eventHazardPhase) baseChance *= 0.85f;
 
             baseChance *= DifficultyMult();
 
@@ -465,7 +350,7 @@ namespace JUMP_and_RUN
             if (eventHazardPhase)
             {
                 if (_eventHazardsPending > 0) baseChance = 1.0f;
-                else if (baseChance < 0.96f) baseChance = 0.96f;
+                else baseChance = Clamp(baseChance, 0.55f, 0.72f);
             }
 
             if (eventHazardPhase)
@@ -489,30 +374,20 @@ namespace JUMP_and_RUN
                 return;
             }
 
-            // FIX: Wenn auf der Plattform ein Pad ist, erlauben wir KEINE Surface-Hazards (Spikes/Saw/Pillar),
-            // damit nichts überlappt. Lasers/Stomper sind ok (liegen nicht auf dem Boden der Plattform).
-            bool surfaceHazardsAllowed = !hasPad;
-
             double r = _rng.NextDouble();
 
             // leicht mehr Laser/Stomper/Saw am Anfang, damit es nicht so leer wirkt
             if (metersAtPlat < 900f && _activeEvent == RunEventKind.None)
                 r *= 0.92;
 
-            // Mini-Events: hier wird bewusst stark gewichtet, damit es sich wirklich nach "Phase" anfühlt
-            if (_activeEvent == RunEventKind.LaserPhase)
-                r = r * 0.42;                 // landet fast immer im Laser-Bereich
-            else if (_activeEvent == RunEventKind.StomperPhase)
-                r = 0.42 + (r * 0.26);        // landet fast immer im Stomper-Bereich
-
             bool early = metersAtPlat < 900f;
 
             // Schwellen leicht runter, sonst kommen Laser/Saw am Anfang fast nie (Plattformen sind dort noch schmaler)
             // Achtung: unsere Plattform-Breite fällt ab ~180m stark ab (diff saturiert).
             // Daher: Schwellen so wählen, dass Laser/Stomper/Saw auch später noch vorkommen.
-            bool canLaser = plat.Width >= (early ? 175f : 185f) && plat.X > 780f;
-            bool canStomp = plat.Width >= (early ? 185f : 195f) && plat.X > 880f;
-            bool canSaw = surfaceHazardsAllowed && plat.Width >= (early ? 175f : 185f) && plat.X > 720f;
+            bool canLaser = plat.Width >= (early ? 175f : 185f) && plat.X - runStartX > 780f;
+            bool canStomp = plat.Width >= (early ? 185f : 195f) && plat.X - runStartX > 880f;
+            bool canSaw = plat.Width >= (early ? 175f : 185f) && plat.X - runStartX > 720f;
 
             if (canLaser && r < 0.42)
             {
@@ -538,14 +413,13 @@ namespace JUMP_and_RUN
             else
             {
                 // Ceiling-Hazards (von oben) – in der Hauptroute selten, oben später deutlich öfter
-                bool canCeiling = plat.Width >= 170f && plat.X > 720f && plat.Y > 85f;
+                bool canCeiling = plat.Width >= 170f && plat.X - runStartX > 720f && plat.Y > 85f;
 
                 float ceilingChance = 0.11f + diff * 0.10f;
                 if (kind == SectionKind.Easy) ceilingChance *= 0.70f;
                 if (kind == SectionKind.Hard) ceilingChance *= 1.20f;
                 if (metersAtPlat < 900f) ceilingChance *= 0.85f;
 
-                // Ceiling-Hazards dürfen auch bei Pad (oben ist frei)
                 if (canCeiling && _rng.NextDouble() < ceilingChance)
                 {
                     bool risk = (kind == SectionKind.Hard) || (diff > 0.55f);
@@ -561,8 +435,6 @@ namespace JUMP_and_RUN
                     return;
                 }
 
-                if (!surfaceHazardsAllowed) return;
-
                 if (_rng.NextDouble() < 0.85) SpawnSpikes(plat, diff, kind);
                 else SpawnPillar(plat, diff, kind);
 
@@ -577,11 +449,11 @@ namespace JUMP_and_RUN
             float spikeW = 24f;
             float spikeH = 22f;
 
-            float safeLeft = 80f;
-            float safeRight = 60f;
+            float safeLeft = MainRouteLandingClearance(plat);
+            float safeRight = HazardEdgeClearance;
 
             float minX = plat.X + safeLeft;
-            float maxX = plat.Right - safeRight - spikeW;
+            float maxX = plat.Right - safeRight;
             if (maxX <= minX) return;
 
             int maxCount = 1;
@@ -595,40 +467,39 @@ namespace JUMP_and_RUN
                 count = Math.Min(maxCount, count + 1);
 
             float spacing = Rand(18f, 30f);
-            float clusterW = count * spikeW + (count - 1) * spacing;
+            float maxCluster = Math.Min(maxX - minX, JumpableObstacleWidth(spikeH, plat.Left));
+            count = Math.Min(count, (int)((maxCluster + spacing) / (spikeW + spacing)));
+            if (count < 1) return;
 
-            float available = (maxX - minX) - clusterW;
-            if (available < 0f) return;
+            float clusterW = count * spikeW + (count - 1) * spacing;
+            float available = maxX - minX - clusterW;
 
             float startX = minX + Rand(0f, available);
 
             for (int i = 0; i < count; i++)
             {
                 float x = startX + i * (spikeW + spacing);
+                var rect = new RectangleF(x, plat.Y - spikeH, spikeW, spikeH);
+                if (!ObstacleSpaceClear(rect)) continue;
                 _hazards.Add(new Hazard
                 {
                     Kind = HazardKind.Spikes,
-                    Rect = new RectangleF(x, plat.Y - spikeH, spikeW, spikeH)
+                    Rect = rect
                 });
             }
         }
 
 
-        private void SpawnCeilingSpikes(RectangleF plat, float diff, SectionKind kind, bool risk)
+        private void SpawnCeilingSpikes(RectangleF plat, float diff, SectionKind kind, bool risk, bool upperRoute = false)
         {
             float spikeW = 24f;
             float spikeH = 22f;
 
-            // Wir blocken nie die komplette Plattform – immer ausweichbar.
-            // früher waren die Safe-Margins fix -> auf schmalen Plattformen (Top-Route!) konnte
-            // praktisch nie etwas platziert werden. Jetzt dynamisch, aber immer ausweichbar.
-            float safeLeft = Math.Min(70f, plat.Width * 0.22f);
-            float safeRight = Math.Min(70f, plat.Width * 0.22f);
-            if (safeLeft < 42f) safeLeft = 42f;
-            if (safeRight < 42f) safeRight = 42f;
+            float safeLeft = MainRouteLandingClearance(plat);
+            float safeRight = HazardEdgeClearance;
 
             float minX = plat.X + safeLeft;
-            float maxX = plat.Right - safeRight - spikeW;
+            float maxX = plat.Right - safeRight;
             if (maxX <= minX) return;
 
             int maxCount = 1;
@@ -657,24 +528,23 @@ namespace JUMP_and_RUN
             for (int i = 0; i < count; i++)
             {
                 float x = startX + i * (spikeW + spacing);
+                var rect = new RectangleF(x, y, spikeW, spikeH);
+                if ((upperRoute && !AboveMainRoute(rect.Bottom)) || !ObstacleSpaceClear(rect)) continue;
                 _hazards.Add(new Hazard
                 {
                     Kind = HazardKind.CeilingSpikes,
-                    Rect = new RectangleF(x, y, spikeW, spikeH)
+                    Rect = rect
                 });
             }
         }
 
-        private void SpawnDropSpike(RectangleF plat, float diff, SectionKind kind, bool risk)
+        private void SpawnDropSpike(RectangleF plat, float diff, SectionKind kind, bool risk, bool upperRoute = false)
         {
             float w = 26f;
             float h = 26f;
 
-            // ebenfalls dynamisch, sonst ist DropSpike auf Top-Route unmöglich
-            float safeLeft = Math.Min(78f, plat.Width * 0.24f);
-            float safeRight = Math.Min(78f, plat.Width * 0.24f);
-            if (safeLeft < 44f) safeLeft = 44f;
-            if (safeRight < 44f) safeRight = 44f;
+            float safeLeft = MainRouteLandingClearance(plat);
+            float safeRight = HazardEdgeClearance;
 
             float minX = plat.X + safeLeft;
             float maxX = plat.Right - safeRight - w;
@@ -690,6 +560,9 @@ namespace JUMP_and_RUN
             if (startY < 14f) startY = 14f;
 
             float targetY = plat.Y - h;
+            if (startY >= targetY || (upperRoute && !AboveMainRoute(plat.Top))
+                || !ObstacleSpaceClear(new RectangleF(x, startY, w, targetY - startY + h)))
+                return;
 
             float delay = Rand(0.10f, 0.22f);
             float life = Rand(1.05f, 1.55f);
@@ -729,29 +602,29 @@ namespace JUMP_and_RUN
             if (dropChance > 0.72f) dropChance = 0.72f;
 
             if (_rng.NextDouble() < dropChance)
-                SpawnDropSpike(plat, diff, kind, risk);
+                SpawnDropSpike(plat, diff, kind, risk, upperRoute: true);
             else
-                SpawnCeilingSpikes(plat, diff, kind, risk);
+                SpawnCeilingSpikes(plat, diff, kind, risk, upperRoute: true);
         }
 
         private void SpawnSaw(RectangleF plat, float diff, SectionKind kind)
         {
             float size = 30f;
-            float y = plat.Y - size + 6f;
+            float y = plat.Y - size;
 
-            float safeLeft = Math.Min(85f, plat.Width * 0.26f);
-            float safeRight = Math.Min(85f, plat.Width * 0.26f);
+            float safeLeft = MainRouteLandingClearance(plat);
+            float safeRight = HazardEdgeClearance;
 
             float minX = plat.X + safeLeft;
             float maxX = plat.Right - safeRight - size;
             if (maxX <= minX) return;
 
-            float range = 120f + diff * 100f;
-            if (kind == SectionKind.Hard) range *= 1.15f;
-            if (range > (maxX - minX)) range = (maxX - minX);
+            float range = Math.Min(maxX - minX, JumpableObstacleWidth(size, plat.Left) - size);
+            if (range < 8f) return;
 
             float startX = Rand(minX, maxX - range);
             float endX = startX + range;
+            if (!ObstacleSpaceClear(new RectangleF(startX, y, range + size, size))) return;
 
             float speed = 105f + diff * 130f;
             if (kind == SectionKind.Hard) speed *= 1.15f;
@@ -772,13 +645,11 @@ namespace JUMP_and_RUN
         private void SpawnPillar(RectangleF plat, float diff, SectionKind kind)
         {
             float w = 28f;
-            float h = 44f + diff * 18f;
-            if (kind == SectionKind.Hard) h += 12f;
+            float h = 32f + diff * 10f;
+            if (kind == SectionKind.Hard) h += 4f;
 
-            if (_difficultyTier >= 3) h += 8f;
-
-            float safeLeft = 90f;
-            float safeRight = 70f;
+            float safeLeft = MainRouteLandingClearance(plat);
+            float safeRight = HazardEdgeClearance;
 
             float minX = plat.X + safeLeft;
             float maxX = plat.Right - safeRight - w;
@@ -786,6 +657,7 @@ namespace JUMP_and_RUN
 
             float x = Rand(minX, maxX);
             float y = plat.Y - h;
+            if (!ObstacleSpaceClear(new RectangleF(x, y, w, h))) return;
 
             _hazards.Add(new Hazard
             {
@@ -794,46 +666,20 @@ namespace JUMP_and_RUN
             });
         }
 
-        private void SpawnLaser(RectangleF plat, float diff, SectionKind kind)
+        private void SpawnLaser(RectangleF plat, float diff, SectionKind kind, bool upperRoute = false)
         {
-            float maxJump = MaxJumpHeightPx(JumpImpulse);
-            float margin = 18f;
+            const float beamHeight = 10f;
+            float above = Rand(27f, 34f);
+            float safeLeft = MainRouteLandingClearance(plat);
+            float usable = plat.Width - safeLeft - HazardEdgeClearance;
+            float maxWidth = Math.Min(Math.Min(88f, usable), JumpableObstacleWidth(above, plat.Left));
+            if (maxWidth < 42f) return;
 
-            float beamH = 10f;
-
-            // Die Plattformen sind oft nur ~170–300px breit.
-            // Vorher wurden Laser manchmal "angekündigt", konnten aber nicht platziert werden.
-            // -> Breite + Ränder passen sich jetzt an die Plattform an.
-
-            float safeLeft = Math.Min(70f, plat.Width * 0.24f);
-            float safeRight = Math.Min(70f, plat.Width * 0.24f);
-
-            float minX = plat.X + safeLeft;
-            float maxX = plat.Right - safeRight;
-            float usable = maxX - minX;
-
-            if (usable < 70f) return;
-
-            float extraW = 0f;
-            if (kind == SectionKind.Hard) extraW += 18f;
-            if (_difficultyTier >= 2) extraW += 10f;
-
-            float maxBeamW = Math.Min(170f + extraW, usable);
-            float minBeamW = Math.Min(105f, maxBeamW);
-
-            if (maxBeamW < 70f) return;
-            if (minBeamW < 70f) minBeamW = Math.Max(55f, maxBeamW * 0.65f);
-
-            float beamW = Rand(minBeamW, maxBeamW);
-            float x = Rand(minX, maxX - beamW);
-
-            float minAbove = 24f;
-            float maxAbove = Math.Min(60f + diff * 35f, maxJump - margin);
-            if (maxAbove < minAbove) maxAbove = minAbove;
-
-            float above = Rand(minAbove, maxAbove);
-            float y = plat.Y - above;
-
+            float beamWidth = Rand(Math.Min(58f, maxWidth), maxWidth);
+            float x = Rand(plat.Left + safeLeft, plat.Right - HazardEdgeClearance - beamWidth);
+            float y = plat.Top - above;
+            var rect = new RectangleF(x, y, beamWidth, beamHeight);
+            if ((upperRoute && !AboveMainRoute(rect.Bottom)) || !ObstacleSpaceClear(rect)) return;
             bool eventLaser = _activeEvent == RunEventKind.LaserPhase;
 
             float onT = eventLaser ? (0.82f + diff * 0.36f) : (0.60f + diff * 0.35f);
@@ -842,11 +688,12 @@ namespace JUMP_and_RUN
 
             float tier = Math.Min(0.28f, _difficultyTier * 0.03f);
             onT *= (1f + tier);
-            offT *= (1f - tier);
+            offT *= 1f - tier;
+            offT = Math.Max(offT, (beamWidth + playerW) / RouteSpeedAt(plat.Left) + 0.10f);
 
             _lasers.Add(new LaserBeam
             {
-                Rect = new RectangleF(x, y, beamW, beamH),
+                Rect = rect,
                 OnTime = onT,
                 OffTime = offT,
                 Timer = eventLaser ? Rand(offT * 0.60f, offT) : Rand(0f, offT),
@@ -859,8 +706,8 @@ namespace JUMP_and_RUN
             float w = 44f;
             float h = 44f;
 
-            float safeLeft = Math.Min(85f, plat.Width * 0.25f);
-            float safeRight = Math.Min(85f, plat.Width * 0.25f);
+            float safeLeft = MainRouteLandingClearance(plat);
+            float safeRight = HazardEdgeClearance;
 
             float minX = plat.X + safeLeft;
             float maxX = plat.Right - safeRight - w;
@@ -880,6 +727,7 @@ namespace JUMP_and_RUN
 
             RectangleF downRect = new RectangleF(x, downY, w, h);
             RectangleF upRect = new RectangleF(x, upY, w, h);
+            if (downY - upY < playerH + 12f || !ObstacleSpaceClear(RectangleF.Union(upRect, downRect))) return;
 
             bool eventStomper = _activeEvent == RunEventKind.StomperPhase;
 
@@ -902,7 +750,8 @@ namespace JUMP_and_RUN
             }
 
             float tier = Math.Min(0.20f, _difficultyTier * 0.03f);
-            upWait *= (1f - tier);
+            upWait *= 1f - tier;
+            upWait = Math.Max(upWait, (w + playerW) / RouteSpeedAt(plat.Left) + 0.14f);
             downWait *= (1f - tier);
 
             _stompers.Add(new Stomper
@@ -923,11 +772,17 @@ namespace JUMP_and_RUN
         // Upper Route (Risk/Reward) – add-on Schiene über der Hauptroute
         // -------------------------------------------------
 
+private bool AboveMainRoute(float y)
+{
+    float groundTop = _platforms[0].Top;
+    return y <= groundTop - 210f - playerH - MaxJumpHeightPx(JumpImpulse);
+}
+
 private void TrySpawnTopRouteAddOn(RectangleF basePlat, float groundTop, float diff, SectionKind kind)
 {
     // NOTE: Ab ~180m ist diff praktisch bei 1.0 und die Plattformen werden schmaler.
     // Wenn wir hier zu hohe Breiten verlangen, sieht man die Upper-Route nie.
-    if (basePlat.X < 720f) return;
+    if (basePlat.X - runStartX < 720f) return;
     if (basePlat.Width < 160f) return;
     if (basePlat.Y < 90f) return;
 
@@ -964,13 +819,13 @@ private void TrySpawnTopRouteAddOn(RectangleF basePlat, float groundTop, float d
     // Der Einstieg ist jetzt Pflicht. Ohne diesen Step sehen Upper-Routes zwar cool aus,
     // sind aber oft gar nicht fair erreichbar.
     float midY = Clamp(Lerp(basePlat.Y, y0, 0.55f), 40f, groundTop - 95f);
-    float midW = Rand(125f, 175f);
+    float midW = Rand(125f, Math.Min(175f, basePlat.Width - 24f));
 
     float midX = basePlat.X + basePlat.Width * Rand(0.58f, 0.78f) - midW * 0.5f;
     midX = Clamp(midX, basePlat.X + 12f, basePlat.Right - midW - 12f);
 
     RectangleF mid = new RectangleF(midX, midY, midW, 18f);
-    if (!TryAddUpperPlatform(mid, out mid))
+    if (!TryAddUpperPlatform(basePlat, mid, out mid))
         return;
 
     // kleine Belohnung, aber nicht zu overpowered
@@ -1010,7 +865,7 @@ private void TrySpawnTopRouteAddOn(RectangleF basePlat, float groundTop, float d
         }
 
         RectangleF tp = new RectangleF(x, y, w, 18f);
-        if (!TryAddUpperPlatform(tp, out tp))
+        if (!TryAddUpperPlatform(prev, tp, out tp))
             break;
 
         SpawnTopRouteCoins(tp, diff, coinRush);
@@ -1024,7 +879,7 @@ private void TrySpawnTopRouteAddOn(RectangleF basePlat, float groundTop, float d
         // selten: Laser nur oben (Mini-Event). Hauptroute bleibt davon unberührt.
         float laserChance = coinRush ? (0.06f + diff * 0.06f) : (0.10f + diff * 0.12f);
         if (_rng.NextDouble() < laserChance)
-            SpawnLaser(tp, diff, kind);
+            SpawnLaser(tp, diff, kind, upperRoute: true);
 
         prev = tp;
         last = tp;
@@ -1042,7 +897,7 @@ private void TrySpawnTopRouteAddOn(RectangleF basePlat, float groundTop, float d
 // damit der Run weniger leer wirkt (wie bei Mario). Kein eigenes Event, nur Abwechslung.
 private void TrySpawnSkyCluster(RectangleF basePlat, float groundTop, float diff, SectionKind kind)
 {
-    if (basePlat.X < 950f) return;
+    if (basePlat.X - runStartX < 950f) return;
     if (basePlat.Width < 150f) return;
     if (basePlat.Y < 95f) return;
 
@@ -1055,13 +910,14 @@ private void TrySpawnSkyCluster(RectangleF basePlat, float groundTop, float diff
     if (kind == SectionKind.Hard) chance *= 1.05f;
     if (_rng.NextDouble() > chance) return;
 
-    float rise = 62f + diff * 42f;
+    float rise = 54f + diff * 20f;
     float y0 = Clamp(basePlat.Y - rise, 34f, groundTop - 135f);
 
     int count = 2 + ((_rng.NextDouble() < 0.35) ? 1 : 0); // 2–3
 
     float x = basePlat.X + basePlat.Width * Rand(0.15f, 0.45f);
     float lastRight = x;
+    RectangleF prev = basePlat;
 
     for (int i = 0; i < count; i++)
     {
@@ -1075,8 +931,8 @@ private void TrySpawnSkyCluster(RectangleF basePlat, float groundTop, float diff
         }
 
         RectangleF tp = new RectangleF(x, y, w, 18f);
-        if (!TryAddUpperPlatform(tp, out tp))
-            continue;
+        if (!TryAddUpperPlatform(prev, tp, out tp))
+            break;
 
         // meistens ein paar Coins dazu, damit es sich nach "zweitem Weg" anfühlt
         if (_rng.NextDouble() < 0.70)
@@ -1086,32 +942,34 @@ private void TrySpawnSkyCluster(RectangleF basePlat, float groundTop, float diff
         if (_rng.NextDouble() < (0.08f + diff * 0.08f))
             TrySpawnTopRouteCeilingHazard(tp, diff, kind, coinRush: false);
 
+        prev = tp;
         lastRight = tp.Right;
     }
 }
 
-private bool TryAddUpperPlatform(RectangleF candidate, out RectangleF placed)
+private bool TryAddUpperPlatform(RectangleF from, RectangleF candidate, out RectangleF placed)
 {
-    placed = candidate;
-
-    for (int i = 0; i < 5; i++)
+    placed = RectangleF.Empty;
+    float rise = from.Top - candidate.Top;
+    if (rise > 82f) return false;
+    float farthestX = from.Right + MaxGapForDeltaUp(rise, from.Right);
+    candidate.X = Math.Min(candidate.X, farthestX);
+    for (int i = 0; i < 4 && candidate.Left <= farthestX; i++, candidate.X += 18f)
     {
-        if (!UpperPlatformBlocked(candidate))
-        {
-            _topPlatforms.Add(candidate);
-            placed = candidate;
-            return true;
-        }
+        if (UpperPlatformBlocked(candidate)) continue;
 
-        candidate = new RectangleF(candidate.X + 42f + i * 16f, candidate.Y, candidate.Width, candidate.Height);
+        _topPlatforms.Add(candidate);
+        placed = candidate;
+        return true;
     }
 
     return false;
 }
-
 private bool UpperPlatformBlocked(RectangleF candidate)
 {
     RectangleF check = InflateRect(candidate, 20f, 18f);
+    if (IntersectsPickup(candidate) || ObstacleBounds().Any(bounds => candidate.IntersectsWith(bounds) || BlocksUpperRouteExit(candidate, bounds)))
+        return true;
 
     for (int i = 0; i < _topPlatforms.Count; i++)
     {
@@ -1127,7 +985,11 @@ private bool UpperPlatformBlocked(RectangleF candidate)
 
     for (int i = 0; i < _movingPlatforms.Count; i++)
     {
-        RectangleF other = InflateRect(_movingPlatforms[i].Rect, 8f, 8f);
+        var moving = _movingPlatforms[i];
+        RectangleF range = new RectangleF(moving.MinX, moving.MinY,
+            moving.MaxX - moving.MinX + moving.Rect.Width,
+            moving.MaxY - moving.MinY + moving.Rect.Height);
+        RectangleF other = InflateRect(range, 8f, 8f);
         if (check.IntersectsWith(other)) return true;
     }
 
@@ -1147,129 +1009,27 @@ private RectangleF InflateRect(RectangleF r, float dx, float dy)
 
 private void SpawnTopRouteCoins(RectangleF plat, float diff, bool coinRush)
 {
-    if (plat.Width < 110f) return;
+    int count = coinRush ? _rng.Next(5, 10) : _rng.Next(3, 7);
+    SpawnCoinRow(plat, count, plat.Top - Rand(30f, 50f), 23f, 16f);
 
-    float coinSize = 18f;
-
-    if (!coinRush)
-    {
-        int count = 3 + _rng.Next(0, 4); // 3–6
-
-        float spacing = 22f;
-        float startX = plat.X + plat.Width * 0.5f - (count - 1) * spacing * 0.5f;
-        float y = plat.Y - Rand(62f, 96f);
-
-        for (int i = 0; i < count; i++)
-        {
-            float cx = startX + i * spacing;
-            cx = Clamp(cx, plat.X + 10f, plat.Right - coinSize - 10f);
-
-            float cy = y;
-            if (count >= 5 && i == count / 2) cy -= 12f;
-
-            _coins.Add(new RectangleF(cx, cy, coinSize, coinSize));
-        }
-
-        // kleiner extra "Bogen" oben drüber
-        if (_rng.NextDouble() < (0.16f + diff * 0.12f))
-        {
-            float cy = plat.Y - Rand(105f, 130f);
-            float mid = plat.X + plat.Width * 0.5f;
-
-            _coins.Add(new RectangleF(mid - 10f, cy, coinSize, coinSize));
-            _coins.Add(new RectangleF(mid - 32f, cy + 10f, coinSize, coinSize));
-            _coins.Add(new RectangleF(mid + 12f, cy + 10f, coinSize, coinSize));
-        }
-
-        return;
-    }
-
-    // Coin Rush: deutlich mehr Coins + 1–2 Patterns
-    int main = 7 + _rng.Next(0, 7); // 7–13
-    float mainSpacing = 20f;
-    float baseY = plat.Y - Rand(66f, 92f);
-    float start = plat.X + plat.Width * 0.5f - (main - 1) * mainSpacing * 0.5f;
-
-    for (int i = 0; i < main; i++)
-    {
-        float cx = start + i * mainSpacing;
-        cx = Clamp(cx, plat.X + 10f, plat.Right - coinSize - 10f);
-
-        float cy = baseY;
-        if (i % 2 == 1) cy -= 6f; // kleiner "Wellen"-Look
-
-        _coins.Add(new RectangleF(cx, cy, coinSize, coinSize));
-    }
-
-    // zweite Reihe (seltener) -> wirkt wie "Coin Shower"
-    if (_rng.NextDouble() < (0.55f + diff * 0.15f))
-    {
-        int top = 4 + _rng.Next(0, 5); // 4–8
-        float y2 = baseY - Rand(22f, 34f);
-        float spacing2 = 24f;
-        float s2 = plat.X + plat.Width * 0.5f - (top - 1) * spacing2 * 0.5f;
-
-        for (int i = 0; i < top; i++)
-        {
-            float cx = s2 + i * spacing2;
-            cx = Clamp(cx, plat.X + 10f, plat.Right - coinSize - 10f);
-            float cy = y2 + (float)Math.Sin(i * 0.9f) * 6f;
-
-            _coins.Add(new RectangleF(cx, cy, coinSize, coinSize));
-        }
-    }
-
-    // Ring (selten, aber fühlt sich nach Event an)
-    if (_rng.NextDouble() < (0.18f + diff * 0.12f))
-    {
-        float midX = plat.X + plat.Width * 0.5f;
-        float midY = plat.Y - Rand(118f, 140f);
-
-        float r = 34f + diff * 18f;
-        if (r > 52f) r = 52f;
-
-        int ring = 8;
-        for (int i = 0; i < ring; i++)
-        {
-            double a = (Math.PI * 2.0) * (i / (double)ring);
-            float cx = midX + (float)Math.Cos(a) * r - coinSize * 0.5f;
-            float cy = midY + (float)Math.Sin(a) * r - coinSize * 0.5f;
-            _coins.Add(new RectangleF(cx, cy, coinSize, coinSize));
-        }
-    }
+    if (coinRush && _rng.NextDouble() < 0.60 + diff * 0.15)
+        SpawnCoinRow(plat, _rng.Next(3, 7), plat.Top - 76f, 26f, 12f);
 }
 
 private void SpawnTopRouteCoinTrail(RectangleF from, RectangleF to, float diff)
 {
-    float coinSize = 18f;
-
     float x0 = from.Right - 18f;
-    float y0 = from.Y - Rand(78f, 105f);
-
-    float x1 = to.X + 10f;
-    float y1 = to.Y - Rand(78f, 105f);
-
-    float dx = x1 - x0;
-    if (dx < 80f) return;
-
-    int count = 6 + (int)Math.Min(10, dx / 70f);
-    if (count > 14) count = 14;
-
-    for (int i = 1; i < count; i++)
+    float x1 = to.Left + 12f;
+    float distance = x1 - x0;
+    int segments = (int)(distance / 24f);
+    for (int i = 1; i < segments; i++)
     {
-        float t = i / (float)count;
-
-        float cx = Lerp(x0, x1, t);
-        float cy = Lerp(y0, y1, t);
-
-        // leichte Kurve nach oben in der Mitte
-        float bump = (float)Math.Sin(t * Math.PI) * (12f + diff * 10f);
-        cy -= bump;
-
-        _coins.Add(new RectangleF(cx, cy, coinSize, coinSize));
+        float t = i / (float)segments;
+        float x = Lerp(x0, x1, t);
+        float y = Lerp(from.Top, to.Top, t) - 34f - (float)Math.Sin(t * Math.PI) * (32f + diff * 10f);
+        SpawnCoin(x, y, 18f);
     }
 }
-
 private void TrySpawnTopRouteReconnect(RectangleF last, float groundTop, float diff, SectionKind kind, bool coinRush)
 {
     if (last.Width <= 0f) return;
@@ -1295,7 +1055,7 @@ private void TrySpawnTopRouteReconnect(RectangleF last, float groundTop, float d
         y = Clamp(y + drop, 34f, groundTop - 118f);
 
         RectangleF tp = new RectangleF(x, y, w, 18f);
-        if (!TryAddUpperPlatform(tp, out tp))
+        if (!TryAddUpperPlatform(prev, tp, out tp))
             break;
 
         if (_rng.NextDouble() < 0.72f)
@@ -1324,7 +1084,9 @@ private void TrySpawnTopRouteBonus(RectangleF plat, float diff, bool coinRush)
 
     float s = coinRush ? 26f : 24f;
     float x = plat.X + plat.Width * Rand(0.35f, 0.65f) - s * 0.5f;
-    float y = plat.Y - Rand(86f, 118f);
+    float y = plat.Y - Rand(48f, 76f);
+    var rect = new RectangleF(x, y, s, s);
+    if (!PickupSpaceClear(rect)) return;
 
     int coinReward = coinRush
         ? (8 + (int)(diff * 8f) + _rng.Next(0, 6))
@@ -1363,7 +1125,8 @@ private void TrySpawnTopRouteBonus(RectangleF plat, float diff, bool coinRush)
 
     _topBonuses.Add(new TopBonusPickup
     {
-        Rect = new RectangleF(x, y, s, s),
+        Id = _nextPickupId++,
+        Rect = rect,
         Coins = coinReward,
         ScoreBonus = scoreReward,
         Perk = perk,
@@ -1372,54 +1135,13 @@ private void TrySpawnTopRouteBonus(RectangleF plat, float diff, bool coinRush)
 }
 
 
-        private bool HasAnyObstacleOnPlatform(RectangleF plat)
-        {
-            // Ein grober Bereich über der Plattform: reicht, um Dopplungen zu vermeiden
-            var zone = new RectangleF(plat.X, plat.Y - 150f, plat.Width, 170f);
-
-            for (int i = 0; i < _pads.Count; i++)
-                if (zone.IntersectsWith(_pads[i].Rect)) return true;
-
-            for (int i = 0; i < _hazards.Count; i++)
-                if (zone.IntersectsWith(_hazards[i].Rect)) return true;
-
-            for (int i = 0; i < _lasers.Count; i++)
-                if (zone.IntersectsWith(_lasers[i].Rect)) return true;
-
-            for (int i = 0; i < _stompers.Count; i++)
-            {
-                if (zone.IntersectsWith(_stompers[i].Rect)) return true;
-                if (zone.IntersectsWith(_stompers[i].UpRect)) return true;
-                if (zone.IntersectsWith(_stompers[i].DownRect)) return true;
-            }
-
-            return false;
-        }
-
         private bool HasBlockingEventObstacleOnPlatform(RectangleF plat)
         {
-            // Für Events ignorieren wir Pads bewusst. Laser und Stomper liegen darüber und sollen die Phase nicht leer machen.
-            var zone = new RectangleF(plat.X, plat.Y - 170f, plat.Width, 190f);
-
-            for (int i = 0; i < _hazards.Count; i++)
-                if (zone.IntersectsWith(_hazards[i].Rect)) return true;
-
-            for (int i = 0; i < _lasers.Count; i++)
-                if (zone.IntersectsWith(_lasers[i].Rect)) return true;
-
-            for (int i = 0; i < _stompers.Count; i++)
-            {
-                if (zone.IntersectsWith(_stompers[i].Rect)) return true;
-                if (zone.IntersectsWith(_stompers[i].UpRect)) return true;
-                if (zone.IntersectsWith(_stompers[i].DownRect)) return true;
-            }
-
-            for (int i = 0; i < _checkpoints.Count; i++)
-                if (zone.IntersectsWith(_checkpoints[i].Rect)) return true;
-
-            return false;
+            var zone = new RectangleF(plat.Left, plat.Top - 170f, plat.Width, 170f);
+            return ObstacleBounds().Any(bounds => zone.IntersectsWith(bounds))
+                || _checkpoints.Any(checkpoint => zone.IntersectsWith(checkpoint.Rect))
+                || _pads.Any(pad => zone.IntersectsWith(pad.Rect));
         }
-
         private bool TrySpawnCurrentEventHazard(RectangleF plat, float diff, SectionKind kind)
         {
             if (_activeEvent == RunEventKind.LaserPhase)
@@ -1473,7 +1195,7 @@ private void TrySpawnTopRouteBonus(RectangleF plat, float diff, bool coinRush)
 
             _hazardCooldown = 0;
 
-            float minX = cameraX + ClientSize.Width * 0.30f;
+            float minX = Math.Max(playerX + 180f, cameraX + ClientSize.Width * 0.30f);
             float maxX = cameraX + ClientSize.Width + SpawnAhead + 1300f;
 
             int wanted = EventHazardTargetCount() - CountCurrentEventHazardsAhead(minX, maxX);
@@ -1484,7 +1206,7 @@ private void TrySpawnTopRouteBonus(RectangleF plat, float diff, bool coinRush)
 
             var candidates = _platforms
                 .Skip(1)
-                .Where(p => p.X >= minX && p.X <= maxX && p.Width >= 145f)
+                .Where(p => p.X >= minX && p.X <= maxX && p.Width >= 165f)
                 .OrderBy(p => p.X)
                 .ToList();
 
@@ -1497,8 +1219,7 @@ private void TrySpawnTopRouteBonus(RectangleF plat, float diff, bool coinRush)
                     if (pass == 0 && p.X < lastSpawnX + 165f) continue;
                     if (HasBlockingEventObstacleOnPlatform(p)) continue;
 
-                    float baseDiff = (float)Math.Min(1.0, p.X / 9000.0);
-                    float diff = Clamp(baseDiff + DifficultyBoost(), 0f, 1f);
+                    float diff = PlatformDifficulty(p.X);
                     SectionKind kind = PickSectionKind(diff);
 
                     if (TrySpawnCurrentEventHazard(p, diff, kind))
