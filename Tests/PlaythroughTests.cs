@@ -14,11 +14,12 @@ internal static partial class RegressionTests
     {
         internal RectangleF Rect;
         internal object Brown;
+        internal bool Upper;
     }
     static List<RouteSurface> LiveSurfaces(Form1 game)
     {
         var all = List(game,"_platforms").Cast<RectangleF>().Skip(1).Select(rect => new RouteSurface {Rect=rect}).ToList();
-        all.AddRange(List(game,"_topPlatforms").Cast<RectangleF>().Select(rect => new RouteSurface {Rect=rect}));
+        all.AddRange(List(game,"_topPlatforms").Cast<RectangleF>().Select(rect => new RouteSurface {Rect=rect,Upper=true}));
         foreach (object p in List(game,"_movingPlatforms")) all.Add(new RouteSurface {Rect=(RectangleF)Get(p,"Rect")});
         foreach (object p in List(game,"_fallingPlatforms")) all.Add(new RouteSurface {Rect=(RectangleF)Get(p,"Rect"),Brown=p});
         return all.OrderBy(p=>p.Rect.Left).ToList();
@@ -52,7 +53,10 @@ internal static partial class RegressionTests
         // Kurz vor der Landung ist die Figur schon nahe an der Oberfläche, aber noch in der Luft.
         // Diesen Moment nicht als Stand auf der Plattform und Anlass zum Doppelsprung werten.
         var current=grounded ? surfaces.Where(p=>Math.Abs(actor.Bottom-p.Rect.Top)<2 && actor.Right>p.Rect.Left && actor.Left<p.Rect.Right).OrderBy(p=>p.Rect.Top).FirstOrDefault() : null;
-        var next=current==null ? surfaces.FirstOrDefault(p=>p.Rect.Right>actor.Right) : surfaces.FirstOrDefault(p=>p.Rect.Left>current.Rect.Left+10);
+        // Der lange Hauptstrecken-Lauf nimmt den optionalen Doppelsprung-Einstieg
+        // nicht automatisch als nächste Pflichtplattform. Bonus-Einstiege haben eigene Durchläufe.
+        var choices=current!=null && current.Upper ? surfaces : surfaces.Where(p=>!p.Upper).ToList();
+        var next=current==null ? choices.FirstOrDefault(p=>p.Rect.Right>actor.Right) : choices.FirstOrDefault(p=>p.Rect.Left>current.Rect.Left+10);
         float vx=Math.Max(30,Math.Abs((float)Get(game,"velX")+(float)Get(game,"_windVel")));
         if (grounded)
         {

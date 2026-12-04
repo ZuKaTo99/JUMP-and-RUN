@@ -95,7 +95,7 @@ namespace JUMP_and_RUN
 
         // Fixed-step Update: stabilere Physik
         private const float FixedDt = 1f / 180f;
-        private const int MaxStepsPerTick = 12;
+        private const int MaxStepsPerTick = 30;
 
         private readonly Font _hudFont = new Font("Consolas", 12);
         private readonly Font _cpFont = new Font("Consolas", 10);
@@ -147,12 +147,6 @@ namespace JUMP_and_RUN
         private readonly SolidBrush _toastBgBrush = new SolidBrush(Color.FromArgb(165, 0, 0, 0));
 
         // Background Cache (weniger GDI/GC Druck -> weniger Micro-Stutter)
-        private LinearGradientBrush _bgGradientBrush;
-        private int _bgGradientTheme = int.MinValue;
-        private int _bgGradientW = -1;
-        private int _bgGradientH = -1;
-        private Color _bgGradientTop;
-        private Color _bgGradientBottom;
 
         private readonly SolidBrush _bgFogBrush = new SolidBrush(Color.Transparent);
         private readonly SolidBrush _bgStarBrush = new SolidBrush(Color.White);
@@ -218,10 +212,10 @@ namespace JUMP_and_RUN
         private int airJumpsLeft = MaxAirJumps;
         private const float DoubleJumpImpulse = 520f;
 
-        // Speed scaling (alle 350m schneller)
+        // Speed scaling (alle 300m schneller)
         private const float BaseSpeed = 300f;
         private const float SpeedPerTier = 18f;
-        private const float MetersPerSpeedTier = 350f;
+        private const float MetersPerSpeedTier = MetersPerTier;
         private const float MaxSpeed = 520f;
 
         private int _speedTier = 0;
@@ -723,7 +717,7 @@ namespace JUMP_and_RUN
 
         private readonly List<TopBonusPickup> _topBonuses = new List<TopBonusPickup>();
         // Upper Route soll früh sichtbar sein, sonst wirkt der Run zu leer.
-        private float _nextTopRouteAtMeters = 180f;
+        private float _nextTopRouteAtMeters = 90f;
 
         private readonly List<FallingPlatform> _fallingPlatforms = new List<FallingPlatform>();
         private readonly List<MovingPlatform> _movingPlatforms = new List<MovingPlatform>();

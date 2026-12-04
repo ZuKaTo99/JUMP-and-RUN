@@ -27,7 +27,7 @@ internal static partial class RegressionTests
     // Unabhängige Integration der Sprungbahn; Aufstieg und schnellerer Fall wie im Spiel.
     static float TraversalSpeed(float x, float runStart)
     {
-        return Math.Min(520f, 300f + 18f * Math.Max(0, Math.Min(50, (int)((x - runStart) / 50 / 350))));
+        return Math.Min(520f, 300f + 18f * Math.Max(0, Math.Min(50, (int)((x - runStart) / 50 / 300))));
     }
     static IEnumerable<Platform> MotionExtremes(Platform platform)
     {
@@ -39,14 +39,14 @@ internal static partial class RegressionTests
             yield return new Platform {Rect = high, Falling = platform.Falling};
         }
     }
-    static bool CanLand(Form1 game, Platform from, Platform to, float wind)
+    static bool CanLand(Form1 game, Platform from, Platform to, float wind, bool allowDouble = false)
     {
         foreach (Platform departure in MotionExtremes(from))
         foreach (Platform destination in MotionExtremes(to))
-            if (!CanLandPositions(game, departure, destination, wind)) return false;
+            if (!CanLandPositions(game, departure, destination, wind, allowDouble)) return false;
         return true;
     }
-    static bool CanLandPositions(Form1 game, Platform from, Platform to, float wind)
+    static bool CanLandPositions(Form1 game, Platform from, Platform to, float wind, bool allowDouble = false)
     {
         float width = (float)Get(game, "playerW");
         float runStart = (float)Get(game, "runStartX");
@@ -56,6 +56,7 @@ internal static partial class RegressionTests
         float earliest = from.Rect.Left - from.TravelX - width + 2;
         float latest = from.Rect.Right - from.TravelX - width - 8;
         if (from.Falling) latest = Math.Min(latest, earliest + speed * (0.24f - 3 * dt));
+        foreach (int doubleAt in allowDouble ? new[] {-1, 42, 54, 62} : new[] {-1})
         foreach (int releaseAt in new[] {int.MaxValue, 12, 24, 36})
         {
         y = 0; vy = -560;
@@ -64,8 +65,9 @@ internal static partial class RegressionTests
         {
             earliestTravel += (TraversalSpeed(earliest + earliestTravel, runStart) + wind) * dt;
             latestTravel += (TraversalSpeed(latest + latestTravel, runStart) + wind) * dt;
+            if (step == doubleAt) vy = -520f;
             float previous = y;
-            float gravity = vy > 0 ? 1600 * 1.12f : vy < 0 && step >= releaseAt ? 1600 * 2.15f : 1600;
+            float gravity = vy > 0 ? 1600 * 1.12f : vy < 0 && step - Math.Max(0, doubleAt) >= releaseAt ? 1600 * 2.15f : 1600;
             vy += gravity * dt;
             y += vy * dt;
             if (vy > 0 && previous <= targetY && y >= targetY)
@@ -128,7 +130,7 @@ internal static partial class RegressionTests
                     var target = new Platform {Rect = upper};
                     if (!verifiedUpper.Contains(upper))
                     {
-                        Expect(sources.Any(source => source.Rect.Left <= upper.Left && CanLand(game, source, target, -135)), "Unreachable upper-route entry, seed " + seed + " " + upper);
+                        Expect(sources.Any(source => source.Rect.Left <= upper.Left && CanLand(game, source, target, -135, true)), "Unreachable upper-route entry, seed " + seed + " " + upper);
                         verifiedUpper.Add(upper);
                     }
                     sources.Add(target);

@@ -18,7 +18,7 @@ namespace JUMP_and_RUN
 
             _topPlatforms.Clear();
             _topBonuses.Clear();
-            _nextTopRouteAtMeters = 320f;
+            _nextTopRouteAtMeters = 90f;
 
             _hazards.Clear();
             _lasers.Clear();
@@ -134,6 +134,7 @@ namespace JUMP_and_RUN
 
         private void ResetToSpawn()
         {
+            ResetRenderInterpolation();
             playerX = spawnX;
             playerY = spawnY;
             velX = 0f;
@@ -172,6 +173,7 @@ namespace JUMP_and_RUN
         // Damit bleibt der Run fair und du musst nicht neu starten.
         private void HandleViewportChanged(bool force = false)
         {
+            ResetRenderInterpolation();
             if (IsDisposed) return;
 
             // Minimiert / winzige Größen -> in dem Zustand keine Welt verschieben.

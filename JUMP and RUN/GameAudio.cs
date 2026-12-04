@@ -27,6 +27,19 @@ namespace JUMP_and_RUN
         private static int _cachedVolume = -1;
         internal static bool SuppressPlayback { get; set; }
 
+        internal static void Prepare(int? volumeOverride = null)
+        {
+            int volume = Math.Max(0, Math.Min(100, volumeOverride ?? AppSettings.Volume));
+            if (SuppressPlayback || volume == 0 || _cachedVolume == volume) return;
+            Dispose();
+            _cachedVolume = volume;
+            foreach (GameSound sound in Enum.GetValues(typeof(GameSound)))
+            {
+                try { Clips.Add(sound, new Clip(CreateWave(sound, volume))); }
+                catch { /* Ein fehlendes Audiogerät darf den Spielstart nicht verhindern. */ }
+            }
+        }
+
         internal static void Play(GameSound sound, int? volumeOverride = null)
         {
             int volume = Math.Max(0, Math.Min(100, volumeOverride ?? AppSettings.Volume));
@@ -37,17 +50,8 @@ namespace JUMP_and_RUN
             LastPlayed[sound] = now;
             try
             {
-                if (_cachedVolume != volume)
-                {
-                    Dispose();
-                    _cachedVolume = volume;
-                }
-                if (!Clips.TryGetValue(sound, out Clip clip))
-                {
-                    clip = new Clip(CreateWave(sound, volume));
-                    Clips.Add(sound, clip);
-                }
-                clip.Player.Play();
+                if (_cachedVolume != volume) Prepare(volume);
+                if (Clips.TryGetValue(sound, out Clip clip)) clip.Player.Play();
             }
             catch
             {

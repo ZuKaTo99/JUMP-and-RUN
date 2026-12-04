@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 
 namespace JUMP_and_RUN
 {
@@ -35,6 +36,8 @@ namespace JUMP_and_RUN
         private Pen _playerOuterPen;
         private Pen _playerInnerPen;
         private Pen _trailPen;
+        private ImageAttributes _runnerTint;
+        private bool _runnerFacesLeft;
 
         private SolidBrush _auraFillBrush;
         private Pen _auraRingPen;
@@ -74,6 +77,9 @@ namespace JUMP_and_RUN
 
         private void RebuildCosmeticResources()
         {
+            GameArt.Prepare();
+            _runnerTint?.Dispose();
+            _runnerTint = GameArt.CreateTint(_skinColor);
             _playerBrush?.Dispose();
             _playerOuterPen?.Dispose();
             _playerInnerPen?.Dispose();
@@ -176,8 +182,8 @@ namespace JUMP_and_RUN
 
                 _trailPen.Color = Color.FromArgb(alpha, c);
 
-                float ax = a.X - cameraX;
-                float bx = b.X - cameraX;
+                float ax = a.X - RenderCameraX;
+                float bx = b.X - RenderCameraX;
 
                 g.DrawLine(_trailPen, ax, a.Y, bx, b.Y);
             }
@@ -193,23 +199,22 @@ namespace JUMP_and_RUN
             if (invulnTimer > 0f) drawPlayer = ((Environment.TickCount / 90) % 2) == 0;
             if (!drawPlayer) return;
 
-            float sx = playerX - cameraX;
+            float sx = RenderPlayerX - RenderCameraX;
+            float sy = RenderPlayerY;
 
             // Aura (optional)
             if (_auraFillBrush != null && _auraRingPen != null)
             {
                 float pad = 8f;
-                g.FillEllipse(_auraFillBrush, sx - pad, playerY - pad, playerW + pad * 2f, playerH + pad * 2f);
-                g.DrawEllipse(_auraRingPen, sx - pad, playerY - pad, playerW + pad * 2f, playerH + pad * 2f);
+                g.FillEllipse(_auraFillBrush, sx - pad, sy - pad, playerW + pad * 2f, playerH + pad * 2f);
+                g.DrawEllipse(_auraRingPen, sx - pad, sy - pad, playerW + pad * 2f, playerH + pad * 2f);
             }
 
-            var fill = _playerBrush ?? new SolidBrush(Color.DeepSkyBlue);
-            var outer = _playerOuterPen ?? Pens.White;
-            var inner = _playerInnerPen ?? Pens.Black;
-
-            g.FillEllipse(fill, sx, playerY, playerW, playerH);
-            g.DrawEllipse(outer, sx, playerY, playerW, playerH);
-            g.DrawEllipse(inner, sx + 1, playerY + 1, playerW - 2, playerH - 2);
+            if (velX < -5f) _runnerFacesLeft = true;
+            else if (velX > 5f) _runnerFacesLeft = false;
+            int frame = _dashTimer > 0f ? 7 : !onGround ? (velY < 0f ? 5 : 6)
+                : Math.Abs(velX) > 25f ? (int)(_bgTime * 12f) % 4 : 4;
+            GameArt.DrawRunner(g, new RectangleF(sx, sy, playerW, playerH), frame, _runnerFacesLeft, _runnerTint, _tri3);
         }
 
         private static Color LerpColor(Color a, Color b, float t)

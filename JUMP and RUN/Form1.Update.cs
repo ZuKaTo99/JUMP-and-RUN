@@ -114,7 +114,7 @@ namespace JUMP_and_RUN
             UpdateLasers(dt);
             UpdateStompers(dt);
 
-            // Speed Tier (alle 350m)
+            // Tempo und Strecken-Schwierigkeit wechseln gemeinsam alle 300m.
             float metersStart = CurrentRunMeters();
             _currentSpeed = SpeedAtMeters(metersStart);
             _speedTier = (int)(metersStart / MetersPerSpeedTier);
@@ -253,10 +253,7 @@ namespace JUMP_and_RUN
             TryStartRunEvent(metersNow);
 
             // Difficulty Tier alle 300m
-            int tier = (int)(metersNow / MetersPerTier);
-            if (tier < 0) tier = 0;
-            if (tier > 40) tier = 40;
-            _difficultyTier = tier;
+            _difficultyTier = DifficultyTierAtMeters(metersNow);
 
             // Theme alle 300m
             int theme = (int)(metersNow / MetersPerTheme);

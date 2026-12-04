@@ -230,7 +230,9 @@ internal static partial class RegressionTests
         bool hazardsOnly = args.Contains("--hazards");
         bool playthroughOnly = args.Contains("--playthrough");
         bool gameplayOnly = args.Contains("--gameplay");
-        string requestedOutput = args.FirstOrDefault(arg => arg != "--hazards" && arg != "--playthrough" && arg != "--gameplay");
+        bool performanceOnly = args.Contains("--performance");
+        bool shopOnly = args.Contains("--shop");
+        string requestedOutput = args.FirstOrDefault(arg => arg != "--hazards" && arg != "--playthrough" && arg != "--gameplay" && arg != "--performance" && arg != "--shop");
         string output = Path.GetFullPath(requestedOutput ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TestResults", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 8)));
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
         { Console.Error.WriteLine("Bitte einen neuen oder leeren Ergebnisordner verwenden."); return 2; }
@@ -242,10 +244,14 @@ internal static partial class RegressionTests
         try
         {
             AppSettings.PlayerName = "Regression"; AppSettings.Load();
-            if (playthroughOnly) TestContinuousPlaythrough(output);
+            if (shopOnly) {TestShop(output);TestEnvironmentArt(output);}
+            else if (performanceOnly) {TestRunnerArt(output);TestFramePacing();BenchmarkRendering(output);}
+            else if (playthroughOnly) TestContinuousPlaythrough(output);
             else if (hazardsOnly) { TestHazardTraversals(output); TestHazardClocks(); }
             else if (gameplayOnly)
             {
+                TestRunnerArt(output); TestFramePacing(); TestDifficultySteps(); TestBonusLanes(output);
+                TestEnvironmentArt(output);
                 TestPopups(output); TestAbilities(); TestLandingSequence(); TestUpperRouteExits(); TestHazardTraversals(output); TestHazardClocks();
                 TestGenerator(); TestRandomIsolation(); TestLongRun(output);
                 using(var game=new Form1()) {TestViewport(game);TestEffects(game);TestMovingResize(game);TestHud(game,output);}
@@ -253,6 +259,9 @@ internal static partial class RegressionTests
             else
             {
                 TestSettings(); TestProfilesAndScores(); TestAudio(); TestMenus(output); TestPopups(output);
+                TestShop(output);
+                TestRunnerArt(output); TestFramePacing(); TestDifficultySteps(); TestBonusLanes(output);
+                TestEnvironmentArt(output);
                 TestAbilities(); TestLandingSequence(); TestUpperRouteExits(); TestHazardTraversals(output); TestHazardClocks(); TestGenerator(); TestRandomIsolation(); TestLongRun(output); RunViewport(output);
             }
             string summary = (playthroughOnly ? "RECORDED: exploratory playthroughs; " : "PASS: ") + checks + " assertions in " + watch.Elapsed.TotalSeconds.ToString("0.00") + "s";
@@ -260,6 +269,6 @@ internal static partial class RegressionTests
             return 0;
         }
         catch (Exception e) { Console.WriteLine(e); File.WriteAllText(Path.Combine(output, "result.txt"), e.ToString()); return 1; }
-        finally { AppSettings.Save(); PlayerStatsStore.Flush(); Call(GameType("GameAudio"), "Dispose"); }
+        finally { AppSettings.Save(); PlayerStatsStore.Flush(); Call(GameType("GameAudio"), "Dispose"); Call(GameType("GameArt"), "Dispose"); }
     }
 }

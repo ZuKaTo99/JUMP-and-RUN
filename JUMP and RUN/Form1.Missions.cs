@@ -181,6 +181,14 @@ namespace JUMP_and_RUN
             if (_activeEvent != RunEventKind.None && _eventTimer > 0f)
                 y += 80f;
 
+            if (_topPlatforms.Count > 0 && RenderPlayerY < 200f)
+            {
+                g.FillRectangle(_hudBoxBrush, x, y, w, 30f);
+                g.DrawString("MISSIONEN: " + _runMissionsCompletedThisRun + "/" + _runMissions.Count,
+                    _dashUiKeyFont, Brushes.Gold, x + 12f, y + 7f);
+                return;
+            }
+
             if (x < HudEdgeSafeMargin)
                 x = HudEdgeSafeMargin;
 

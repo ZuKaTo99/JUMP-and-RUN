@@ -17,6 +17,7 @@ namespace JUMP_and_RUN
                 PlayerStatsStore.Flush();
                 AppSettings.Save();
                 GameAudio.Dispose();
+                GameArt.Dispose();
             };
 
             Application.Run(new LauncherForm());

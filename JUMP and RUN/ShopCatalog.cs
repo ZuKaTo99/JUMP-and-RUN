@@ -41,19 +41,19 @@ namespace JUMP_and_RUN
         {
             // Default (immer vorhanden)
             Items.Add(new ShopItem(
-                "skin_default", ShopItemType.Skin, "Default Blue", 0,
-                "Der Klassiker. Einfach sauber und gut lesbar.", Color.DeepSkyBlue, Color.White));
+                "skin_default", ShopItemType.Skin, "Runner Blue", 0,
+                "Die blaue Standardlackierung deines Runners.", Color.DeepSkyBlue, Color.White));
 
             Items.Add(new ShopItem(
                 "trail_none", ShopItemType.Trail, "Kein Schweif", 0,
-                "Ohne Trail. Für pures Gameplay (und bisschen Performance).", Color.Transparent, Color.Transparent));
+                "Ein klarer Look ohne Schweif.", Color.Transparent, Color.Transparent));
 
             Items.Add(new ShopItem(
                 "aura_none", ShopItemType.Aura, "Keine Aura", 0,
                 "Keine Zusatz-Aura um den Spieler.", Color.Transparent, Color.Transparent));
 
             // --- Skins (24+) ---
-            AddSkin("skin_neon_red", "Neon Red", 120, "Richtig aggressiv – sieht auf dunklem Hintergrund brutal aus.", Color.FromArgb(255, 0, 51));
+            AddSkin("skin_neon_red", "Neon Red", 120, "Kräftige rote Lackierung mit hellen Metallreflexen.", Color.FromArgb(255, 0, 51));
             AddSkin("skin_neon_green", "Neon Green", 120, "Cyber-Lime Look. Sehr gut sichtbar.", Color.FromArgb(57, 255, 20));
             AddSkin("skin_neon_blue", "Neon Blue", 120, "Klarer Neon-Blue Glow.", Color.FromArgb(0, 170, 255));
             AddSkin("skin_violet_pulse", "Violet Pulse", 150, "Violett mit leichtem Retro-Vibe.", Color.FromArgb(170, 0, 255));
@@ -69,13 +69,13 @@ namespace JUMP_and_RUN
             AddSkin("skin_ice_blue", "Ice Blue", 210, "Sehr helles Blau – crisp.", Color.FromArgb(160, 220, 255));
             AddSkin("skin_space_gray", "Space Gray", 210, "Dunkles Grau mit gutem Rand.", Color.FromArgb(80, 80, 90));
             AddSkin("skin_snow_white", "Snow White", 230, "Weißer Body, mega clean.", Color.FromArgb(245, 245, 245));
-            AddSkin("skin_shadow_black", "Shadow Black", 260, "Fast schwarz – mit starkem Rand.", Color.FromArgb(18, 18, 18));
+            AddSkin("skin_shadow_black", "Shadow Black", 260, "Dunkle Graphitlackierung für einen zurückhaltenden Look.", Color.FromArgb(18, 18, 18));
             AddSkin("skin_purple_night", "Purple Night", 230, "Dunkelviolett, kommt gut bei Neon.", Color.FromArgb(70, 0, 110));
             AddSkin("skin_toxic_lime", "Toxic Lime", 240, "Giftgrün, richtig auffällig.", Color.FromArgb(190, 255, 0));
             AddSkin("skin_ocean", "Ocean", 240, "Meerblau, ruhig aber klar.", Color.FromArgb(0, 120, 190));
             AddSkin("skin_copper", "Copper", 240, "Kupfer/Metal vibe.", Color.FromArgb(184, 115, 51));
             AddSkin("skin_lilac", "Lilac", 240, "Pastell-Lila, nice für Abwechslung.", Color.FromArgb(200, 140, 255));
-            AddSkin("skin_sunset", "Sunset", 260, "Orange-Pink Verlauf Look (ohne Gradient, aber Farbton passt).", Color.FromArgb(255, 80, 120));
+            AddSkin("skin_sunset", "Sunset", 260, "Warme Lackierung zwischen Koralle und Pink.", Color.FromArgb(255, 80, 120));
             AddSkin("skin_emerald", "Emerald", 260, "Smaragdgrün, edel.", Color.FromArgb(0, 160, 90));
 
             // --- Trails ---
@@ -84,7 +84,7 @@ namespace JUMP_and_RUN
             AddTrail("trail_ice", "Ice Trail", 320, "Eisiger Schweif, eher ruhig.", Color.FromArgb(160, 220, 255));
             AddTrail("trail_fire", "Fire Trail", 360, "Feueriger Schweif (Orange/Rot Feeling).", Color.FromArgb(255, 120, 0));
             AddTrail("trail_shadow", "Shadow Trail", 380, "Dunkler Schweif, eher subtil.", Color.FromArgb(40, 40, 40));
-            AddTrail("trail_sparks", "Sparks Trail", 420, "Funken-Schweif, etwas wilder.", Color.FromArgb(255, 230, 0));
+            AddTrail("trail_sparks", "Sparks Trail", 420, "Leuchtend gelber Schweif.", Color.FromArgb(255, 230, 0));
             AddTrail("trail_plasma", "Plasma Trail", 480, "Plasma-Look in Lila/Cyan.", Color.FromArgb(170, 0, 255), Color.FromArgb(0, 255, 255));
             AddTrail("trail_rainbow", "Rainbow Trail", 650, "Regenbogen-Schweif. Der Klassiker.", Color.White);
 

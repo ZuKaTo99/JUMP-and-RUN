@@ -13,6 +13,41 @@ Wichtig
 - Bitte nicht wieder auf 600f setzen.
 - Keine großen Umbauten ohne Grund. Lieber gezielt kleine Bugs fixen.
 
+Gestaltungsziel für wechselnde Umgebungen (noch nicht vollständig umgesetzt)
+- Hintergrundwechsel weiterhin alle 300m, gemeinsam mit den Schwierigkeitsstufen.
+- Eingebaut sind Stadt, Wartungsfabrik und überwucherte Ruinen als eigene Grafiken.
+  Für die fünf weiteren Plätze ab 900m fehlen noch eigenständige Kulissen;
+  diese verwenden vorerst die vorhandenen Stadt-Farbvarianten.
+- Konzept für die acht Abschnitte eines 2400m-Zyklus:
+    0-299m: Neonstadt, entfernte Türme und Brücken (bestehende Grafik als Basis).
+  300-599m: Wartungsfabrik, Rohrleitungen, Hallen und Kühlanlagen.
+  600-899m: Überwucherte Industrieruinen, Ranken und zerfallene Bauwerke.
+  900-1199m: Kristallmine, Höhlenbögen und zurückhaltend leuchtende Kristalle.
+  1200-1499m: Vereiste Kühlstation, Frost und beschädigte Reaktormodule.
+  1500-1799m: Sturmstation, Antennen und ferne Gebirgs-/Wolkenformationen.
+  1800-2099m: Vulkan-Gießerei, Fels, Schmelzöfen und ferne Lavaströme.
+  2100-2399m: Orbitalhangar, Raumstationsmodule und ferner Planet.
+- Ab 2400m wiederholt sich die Umgebungsfolge; Schwierigkeit läuft separat weiter.
+- Jede Umgebung erhält eigene Silhouetten und Motive im gemeinsamen Roboterstil.
+  Die bestehende Stadtgrafik bleibt der erste Abschnitt dieser Folge.
+- Übergänge sollen beim Scrollen zusammenpassen. Neue Assets vor dem Übergang
+  vorbereiten; Laden/Skalieren während des ersten sichtbaren Wechselbilds vermeiden.
+- Keine Abschnittsnamen oder Tastaturhinweise im Run einblenden.
+- Plattformen, Gefahren und Coins müssen vor allen Kulissen klar erkennbar bleiben.
+  Ein Umgebungswechsel verändert keine Kollision oder Sprungphysik.
+- Lava bleibt als tödlicher Boden erkennbar, auch vor Eis- oder Pflanzenkulissen.
+- Erste Etappe umgesetzt: Stadt ab 0m, Fabrik ab 300m, Ruinen ab 600m.
+- Wechsel beginnt an jeder 300m-Grenze und läuft über die folgenden 12m von
+  rechts mit einer schmalen weichen Überblendungsnaht durch das Bild.
+- Acht Zeichenebenen werden vor Laufbeginn vorbereitet und bei Fenstergrößen-
+  wechsel ausgetauscht. Keine PNG-Dekodierung oder große Skalierung am Übergang.
+- Gemessen bei Full HD: Stadt/Fabrik/Ruinen im Mittel 8,84/8,12/7,96ms;
+  Übergänge 12,31/12,19ms (Offscreen-Zeichnungen, keine Monitor-FPS).
+- Neue Ressourcen: JUMP and RUN/Assets/maintenance-factory-panorama-v1.png und
+  JUMP and RUN/Assets/overgrown-ruins-panorama-v1.png. Die gleichnamigen
+  -source.txt enthalten Herkunft (eingebautes image_gen) und vollständige Prompts.
+- Nächste Etappe: die fünf weiteren Umgebungen, beginnend mit der Kristallmine.
+
 Bedienung
 - A / Pfeil links: zurück
 - D / Pfeil rechts: vor
@@ -38,6 +73,43 @@ Das Spiel enthält aktuell:
 - Shop-System mit Skins, Trails und Aura
 - Achievements
 - normale, lila, bewegliche und fallende Plattformen
+- animierter Roboter-Runner mit Skinfarben, Aura und Trails
+- überarbeitete Offline-Werkstatt mit animierter Vorschau, Suche und Inventarfilter
+- eingebettete Stadt-, Fabrik- und Ruinenpanoramen mit Parallax und 300m-Wechseln
+
+Shop und Levelhintergrund vom 04.12.2026
+- Kategorien Alle/Skins/Trails/Auren, Namens-/Beschreibungssuche und Inventarfilter.
+- Animierter Runner zeigt ausgewählten Skin, Aura und Trail vor dem Kauf.
+- Preise, Besitz und aktiver Gegenstand sind direkt sichtbar. Kaufen rüstet aus;
+  Auswahl bleibt erhalten, erneutes Ausrüsten bereits gekaufter Dinge ist kostenlos.
+- Fehlende Coins werden ohne störendes Dialogfenster angezeigt.
+- Vorhandene Gegenstands-IDs und Preise bleiben erhalten.
+- Neue originale Panorama-Grafik als Ressource eingebettet und einmalig je
+  Theme/Fenstergröße mit passender Grundierung vorbereitet; keine Skalierung pro Bild.
+- Ressourcen werden vor der Wiederaufnahme der Spieluhr vorbereitet.
+- Kein BONUS-/2x-SPACE-Text in der Strecke; lange Steuerungszeile aus HUD entfernt.
+- Herkunft und vollständiger Prompt: JUMP and RUN/Assets/neon-city-panorama-v1-source.txt.
+
+Spielgefühl und Level-Balance vom 04.12.2026
+- Tempo und Schwierigkeit steigen gemeinsam bei 300m, 600m, 900m usw.
+- Die Strecken-Schwierigkeit ist nicht mehr schon nach 180m ausgereizt.
+- Frühere anspruchsvolle Abschnitte, dichtere Hindernisse und gezieltere Sprungabstände.
+- Lila Wege sind erhöhte Bonusabschnitte mit Einstieg per Doppelsprung (2x SPACE).
+- Bonusspur liegt auch im Vollbild im oberen Bereich; zusätzliche Aufstiegsstufen
+  gleichen größere Fensterhöhen aus. Einzelne Stufen bleiben mit Wind erreichbar.
+- Niedrige lila Himmel-Cluster und die leicht erreichbare Einstiegstreppe entfallen.
+- Bonuswege bieten Coin-Reihen und am Ende mindestens 12 Coins plus Score;
+  Coin-Rush-Endbelohnungen beginnen bei 20 Coins. PowerUp-Chance erhöht.
+- Die Hauptstrecke hält unter dem Bonusweg mindestens 118px Höhenabstand.
+- Kompaktes HUD und reduzierte Missionsanzeige halten den oberen Spielbereich frei.
+- Feste Physikschritte mit interpolierter Darstellung; kurze Hänger werden besser aufgeholt.
+- Genauere Timerauflösung nur während des aktiven Spiels, Freigabe bei Pause/Schließen.
+- Sounds werden vor dem Lauf geladen; statische Hintergrundteile werden zwischengespeichert.
+- Neuer transparenter Sprite-Atlas: Lauf, Stand, Sprung, Fall und Dash.
+- Atlas als Ressource eingebettet; kleine Zeichenbilder werden vorab vorbereitet.
+- Gemessene Full-HD-Zeichenzeit im vorherigen Offscreen-Test mit Stadtpanorama:
+  im Mittel 8,97ms / p95 9,46ms (ursprünglich 19,02ms, danach 11,58ms mit Sprite).
+  Das ist eine Render-Messung, keine garantierte Bildschirm-Bildrate.
 
 Fehlerbehebungen im Arbeitsstand vom 03.12.2026
 - Lava gilt ab Run-Start; Start auf einer sicheren Plattform.
@@ -123,9 +195,13 @@ Bestehende Fixes aus V5.6.1 bis V5.6.4
 - Aktive PowerUps werden nicht mehr oben links in der Statistikbox versteckt, sondern unten links bei der Dash-Anzeige angezeigt.
 
 Prüfungen im aktuellen Arbeitsstand
-- Letzter Prüflauf: 03.12.2026, Debug und Release erfolgreich gebaut; --gameplay bestanden.
-- Release: über 20000 Streckenverbindungen aus 48 Zufallsfolgen, 768 Hindernis-Durchläufe und 300000 Physikschritte bestanden.
+- Letzter Prüflauf: 04.12.2026, Debug und Release erfolgreich gebaut; --gameplay bestanden.
+- Release: 15509 Streckenverbindungen aus 48 Zufallsfolgen, 768 Hindernis-Durchläufe und 300000 Physikschritte bestanden.
+- Schwierigkeitsschritte, Render-Interpolation und Aufholen eines 80ms-Hängers geprüft.
+- 20 Bonusstrecken und 12 echte Doppelsprung-Einstiege mit Wind/Tempo/Modi geprüft.
+- Neue Grafik mit acht Frames, Transparenz und gerenderten Spielszenen geprüft.
 - Wiederverwendbare Tests in Tests/RegressionTests.csproj ausführen.
+- Zeichenzeiten und Frame-Timing separat mit --performance messen.
 - Gesperrte Dateien, Profiltrennung, Popup-Mischungen und Lautstärkedaten werden geprüft.
 - Streckentests verwenden feste Zufallsfolgen und drei Windrichtungen.
 - 768 Hindernis-Durchläufe prüfen konkrete Eingabefolgen in der echten Spielphysik.

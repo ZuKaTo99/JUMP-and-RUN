@@ -60,7 +60,7 @@ namespace JUMP_and_RUN
 
             Resize += Form1_Resize;
 
-            _timer.Interval = 10;
+            _timer.Interval = 8;
             _timer.Tick += Timer_Tick;
             
 
@@ -72,6 +72,8 @@ namespace JUMP_and_RUN
         {
             if (_resourcesDisposed) return;
             _resourcesDisposed = true;
+            ReleaseTimerResolution();
+            _runnerTint?.Dispose();
             _timer.Dispose();
             try { DisposeAchievementPopups(); } catch { }
 
@@ -116,7 +118,8 @@ namespace JUMP_and_RUN
             _summaryFont.Dispose();
             _toastBgBrush.Dispose();
 
-            try { _bgGradientBrush?.Dispose(); } catch { }
+            ClearEnvironmentLayers();
+            _environmentBlend.Dispose();
 
             _bgFogBrush.Dispose();
             _bgStarBrush.Dispose();
@@ -317,6 +320,11 @@ namespace JUMP_and_RUN
 
             // Nach Vollbild-Wechsel: Welt-Y sauber nachziehen, damit Boden/Plattformen fair bleiben.
             HandleViewportChanged(force: true);
+            if (_gameStarted)
+            {
+                PrepareBackgroundForRun();
+                if (_timer.Enabled) { _accum=0f; _sw.Restart(); }
+            }
         }
 
         private void ShowPauseMenu()

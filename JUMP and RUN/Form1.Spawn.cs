@@ -29,8 +29,9 @@ namespace JUMP_and_RUN
 
         private float PlatformDifficulty(float x)
         {
-            float baseDiff = (x - runStartX) / 9000f;
-            return Clamp(baseDiff + DifficultyBoost(), 0f, 1f);
+            int tier = DifficultyTierAtMeters((x - runStartX) / PxPerMeter);
+            // Jede 300m-Stufe erhöht die Herausforderung; kein vorzeitiges Maximum bei 180m.
+            return 0.26f + 0.70f * tier / (tier + 4f);
         }
 
         private void SpawnNextSection(float groundTop)
@@ -41,7 +42,7 @@ namespace JUMP_and_RUN
             if (kind == SectionKind.Hard) _chunksSinceHard = 0;
             else _chunksSinceHard++;
 
-            int extra = Math.Min(2, _difficultyTier / 3);
+            int extra = Math.Min(2, DifficultyTierAtMeters((_lastPlatform.Right - runStartX) / PxPerMeter) / 3);
 
             if (kind == SectionKind.Easy) SpawnSection(groundTop, diff, kind, 2 + extra, 3 + extra);
             else if (kind == SectionKind.Normal) SpawnSection(groundTop, diff, kind, 3 + extra, 4 + extra);
@@ -106,7 +107,8 @@ namespace JUMP_and_RUN
 
             bool makeFalling = false;
             bool makeMoving = false;
-            if (!isEndOfSection && !_lastPlatformIsDynamic && distanceX > 900f && width >= 150f)
+            bool belowBonus = MainRouteBonusFloor(_lastPlatform.Right + MainPlatformMinGap, _lastPlatform.Right + 700f) > 0f;
+            if (!isEndOfSection && !belowBonus && !_lastPlatformIsDynamic && distanceX > 900f && width >= 150f)
             {
                 float tierMultiplier = 1f + Math.Min(0.6f, _difficultyTier * 0.08f);
                 float fallChance = (0.035f + diff * 0.08f) * tierMultiplier;
@@ -131,6 +133,8 @@ namespace JUMP_and_RUN
             if (makeFalling) lowerLimit -= 40f;
             float departureY = _lastPlatform.Top + _lastPlatformTravelY;
             float topY = Clamp(_lastPlatform.Top + deltaY, Math.Max(upperLimit, departureY - MainPlatformMaxRise + travelY), lowerLimit);
+            if (belowBonus)
+                topY = Math.Max(topY, MainRouteBonusFloor(_lastPlatform.Right + MainPlatformMinGap, _lastPlatform.Right + 700f));
 
             // Beide Bewegungsbereiche gehen in die Lücke ein, auch wenn die Plattformen gerade anders stehen.
             float motionAllowance = _lastPlatformTravelX + travelX;
@@ -149,9 +153,9 @@ namespace JUMP_and_RUN
                 gapLimit = MaxGapForDeltaUp(departureY - (topY - travelY), gapDepartureX) - motionAllowance - earlyTakeoffDistance;
             }
 
-            float desiredGap = 62f + diff * 38f;
-            if (kind == SectionKind.Hard) desiredGap += 18f;
-            float gap = Math.Min(gapLimit, Rand(Math.Max(minGap, desiredGap - 27f), Math.Max(minGap, desiredGap)));
+            float gapWeight = Clamp(0.55f + diff * 0.40f + (kind == SectionKind.Hard ? 0.12f : 0f), 0f, 1f);
+            float desiredGap = Lerp(minGap, Math.Max(minGap, gapLimit), gapWeight);
+            float gap = Math.Min(gapLimit, Rand(Math.Max(minGap, desiredGap - 14f), desiredGap));
             float nextX = _lastPlatform.Right + gap;
             if (!makeFalling)
             {
@@ -230,7 +234,6 @@ namespace JUMP_and_RUN
                 if (!isEndOfSection && !hasPad && !HasBlockingEventObstacleOnPlatform(plat))
                 {
                     TrySpawnTopRouteAddOn(plat, groundTop, diff, kind);
-                    TrySpawnSkyCluster(plat, groundTop, diff, kind);
                 }
             }
 
@@ -333,7 +336,7 @@ namespace JUMP_and_RUN
             if (plat.X - runStartX < 650f) return;
             if (plat.Width < 170f) return;
 
-            float baseChance = 0.12f + diff * 0.26f;
+            float baseChance = 0.24f + diff * 0.32f;
             if (kind == SectionKind.Easy) baseChance *= 0.75f;
             if (kind == SectionKind.Hard) baseChance *= 1.35f;
 
@@ -383,8 +386,8 @@ namespace JUMP_and_RUN
             bool early = metersAtPlat < 900f;
 
             // Schwellen leicht runter, sonst kommen Laser/Saw am Anfang fast nie (Plattformen sind dort noch schmaler)
-            // Achtung: unsere Plattform-Breite fällt ab ~180m stark ab (diff saturiert).
-            // Daher: Schwellen so wählen, dass Laser/Stomper/Saw auch später noch vorkommen.
+            // Auch auf den schmaleren Plattformen höherer Stufen bleiben
+            // Laser, Stampfer und Sägen Teil der Hindernisauswahl.
             bool canLaser = plat.Width >= (early ? 175f : 185f) && plat.X - runStartX > 780f;
             bool canStomp = plat.Width >= (early ? 185f : 195f) && plat.X - runStartX > 880f;
             bool canSaw = plat.Width >= (early ? 175f : 185f) && plat.X - runStartX > 720f;
@@ -778,173 +781,72 @@ private bool AboveMainRoute(float y)
     return y <= groundTop - 210f - playerH - MaxJumpHeightPx(JumpImpulse);
 }
 
-private void TrySpawnTopRouteAddOn(RectangleF basePlat, float groundTop, float diff, SectionKind kind)
+private const float BonusRouteSeparation = 118f;
+
+private float MainRouteBonusFloor(float left, float right)
 {
-    // NOTE: Ab ~180m ist diff praktisch bei 1.0 und die Plattformen werden schmaler.
-    // Wenn wir hier zu hohe Breiten verlangen, sieht man die Upper-Route nie.
-    if (basePlat.X - runStartX < 720f) return;
-    if (basePlat.Width < 160f) return;
-    if (basePlat.Y < 90f) return;
-
-    float metersAt = (basePlat.X - runStartX) / PxPerMeter;
-    if (metersAt < 0f) metersAt = 0f;
-
-    if (metersAt < _nextTopRouteAtMeters)
-        return;
-
-    // keine Dauer-Spawn-Flut: wenn der Roll daneben geht, schieben wir das nächste Fenster nur etwas nach vorne
-    float chance = 0.68f + diff * 0.20f;
-    if (kind == SectionKind.Easy) chance *= 0.92f;
-    if (kind == SectionKind.Hard) chance *= 1.05f;
-
-    if (_rng.NextDouble() > chance)
-    {
-        // Nächstes kleines Fenster recht bald, damit es öfter "multi path" Feeling gibt.
-        _nextTopRouteAtMeters = metersAt + Rand(45f, 85f);
-        return;
-    }
-
-    // Mini-Event: Coin Rush (nur oben)
-    bool coinRush = (_rng.NextDouble() < (0.30f + diff * 0.18f));
-    if (_difficultyTier >= 4 && _rng.NextDouble() < 0.10) coinRush = true;
-    if (kind == SectionKind.Easy) coinRush = coinRush && (_rng.NextDouble() < 0.85);
-
-    float maxRise = MaxJumpHeightPx(JumpImpulse) + MaxJumpHeightPx(DoubleJumpImpulse) * 0.90f;
-    float rise = 94f + diff * 38f;
-    rise = Clamp(rise, 88f, Math.Min(136f, maxRise - 24f));
-
-    float y0 = basePlat.Y - rise;
-    y0 = Clamp(y0, 34f, groundTop - 145f);
-
-    // Der Einstieg ist jetzt Pflicht. Ohne diesen Step sehen Upper-Routes zwar cool aus,
-    // sind aber oft gar nicht fair erreichbar.
-    float midY = Clamp(Lerp(basePlat.Y, y0, 0.55f), 40f, groundTop - 95f);
-    float midW = Rand(125f, Math.Min(175f, basePlat.Width - 24f));
-
-    float midX = basePlat.X + basePlat.Width * Rand(0.58f, 0.78f) - midW * 0.5f;
-    midX = Clamp(midX, basePlat.X + 12f, basePlat.Right - midW - 12f);
-
-    RectangleF mid = new RectangleF(midX, midY, midW, 18f);
-    if (!TryAddUpperPlatform(basePlat, mid, out mid))
-        return;
-
-    // kleine Belohnung, aber nicht zu overpowered
-    if (_rng.NextDouble() < 0.65)
-        SpawnTopRouteCoins(mid, diff, coinRush: false);
-
-    int count = coinRush ? (4 + _rng.Next(0, 4)) : (3 + _rng.Next(0, 3)); // Rush: 4–7, normal: 3–5
-
-    float x = mid.Right + Rand(55f, 95f);
-    float lastRight = x;
-
-    RectangleF last = RectangleF.Empty;
-    RectangleF prev = mid;
-
-    for (int i = 0; i < count; i++)
-    {
-        float w = Rand(130f, 190f);
-        if (i == 0) w = Rand(175f, 230f);
-
-        // CoinRush: schmaler + fieser, weil Belohnung höher ist
-        if (coinRush && i > 0)
-            w = Clamp(w - Rand(10f, 28f), 120f, 200f);
-
-        float y = y0;
-        if (i > 0)
-            y = Clamp(y0 + Rand(-14f, 16f), 34f, groundTop - 145f);
-
-        if (i == 0)
-        {
-            x = lastRight;
-        }
-        else
-        {
-            float gap = Rand(82f, 128f) + diff * 24f;
-            if (coinRush) gap += Rand(8f, 22f); // bisschen mehr Risk
-            x = lastRight + gap;
-        }
-
-        RectangleF tp = new RectangleF(x, y, w, 18f);
-        if (!TryAddUpperPlatform(prev, tp, out tp))
-            break;
-
-        SpawnTopRouteCoins(tp, diff, coinRush);
-
-        TrySpawnTopRouteCeilingHazard(tp, diff, kind, coinRush);
-
-        // CoinRush: Coins auch zwischen den Plattformen "ziehen"
-        if (coinRush && i > 0 && prev.Width > 0f)
-            SpawnTopRouteCoinTrail(prev, tp, diff);
-
-        // selten: Laser nur oben (Mini-Event). Hauptroute bleibt davon unberührt.
-        float laserChance = coinRush ? (0.06f + diff * 0.06f) : (0.10f + diff * 0.12f);
-        if (_rng.NextDouble() < laserChance)
-            SpawnLaser(tp, diff, kind, upperRoute: true);
-
-        prev = tp;
-        last = tp;
-        lastRight = tp.Right;
-    }
-
-    TrySpawnTopRouteBonus(last, diff, coinRush);
-    TrySpawnTopRouteReconnect(last, groundTop, diff, kind, coinRush);
-
-    // nächstes Fenster deutlich weiter weg
-    _nextTopRouteAtMeters = metersAt + (coinRush ? Rand(145f, 250f) : Rand(160f, 280f));
+    float floor = 0f;
+    foreach (var upper in _topPlatforms)
+        if (upper.Right > left && upper.Left < right)
+            floor = Math.Max(floor, upper.Top + BonusRouteSeparation);
+    return floor;
 }
 
-// Kleine "Himmel-Cluster": 2–3 kurze Plattformen über der Hauptroute,
-// damit der Run weniger leer wirkt (wie bei Mario). Kein eigenes Event, nur Abwechslung.
-private void TrySpawnSkyCluster(RectangleF basePlat, float groundTop, float diff, SectionKind kind)
+private bool TryAddBonusEntry(RectangleF from, RectangleF candidate, out RectangleF placed)
 {
-    if (basePlat.X - runStartX < 950f) return;
-    if (basePlat.Width < 150f) return;
-    if (basePlat.Y < 95f) return;
+    placed = RectangleF.Empty;
+    float rise = from.Top - candidate.Top;
+    float maxRise = MaxJumpHeightPx(JumpImpulse) + MaxJumpHeightPx(DoubleJumpImpulse) - 8f;
+    if (rise <= MaxJumpHeightPx(JumpImpulse) + 10f || rise >= maxRise) return false;
+    float flight = JumpImpulse / Gravity + DoubleJumpImpulse / Gravity
+        + (float)Math.Sqrt(2f * (maxRise - rise) / (Gravity * FallGravityMultiplier));
+    float farthestX = from.Right + RouteSpeedAt(from.Right - playerW) * flight - 22f;
+    candidate.X = Math.Min(candidate.X, farthestX);
+    float fastest = SpeedAtMeters((from.Left - runStartX) / PxPerMeter) + WindPush;
+    candidate.Width = Math.Max(candidate.Width, from.Left - playerW + 2f + fastest * flight + 12f - candidate.Left);
+    if (UpperPlatformBlocked(candidate)) return false;
+    _topPlatforms.Add(candidate);
+    placed = candidate;
+    return true;
+}
 
-    float metersAt = (basePlat.X - runStartX) / PxPerMeter;
-    if (metersAt < 0f) metersAt = 0f;
-    if (metersAt < 140f) return;
+private void TrySpawnTopRouteAddOn(RectangleF basePlat, float groundTop, float diff, SectionKind kind)
+{
+    if (basePlat.X - runStartX < 950f || basePlat.Width < 180f) return;
+    float metersAt = (basePlat.Left - runStartX) / PxPerMeter;
+    if (metersAt < _nextTopRouteAtMeters) return;
+    float entryRise = 122f + diff * 12f;
+    if (basePlat.Top - entryRise < 84f) return;
+    if (_rng.NextDouble() > 0.72)
+    {
+        _nextTopRouteAtMeters = metersAt + Rand(35f, 60f);
+        return;
+    }
 
-    float chance = 0.10f + diff * 0.08f;
-    if (kind == SectionKind.Easy) chance *= 0.85f;
-    if (kind == SectionKind.Hard) chance *= 1.05f;
-    if (_rng.NextDouble() > chance) return;
+    var entry = new RectangleF(basePlat.Right + Rand(24f, 42f), basePlat.Top - entryRise, 154f, 18f);
+    if (!TryAddBonusEntry(basePlat, entry, out entry)) return;
+    SpawnTopRouteCoins(entry, diff, false);
 
-    float rise = 54f + diff * 20f;
-    float y0 = Clamp(basePlat.Y - rise, 34f, groundTop - 135f);
-
-    int count = 2 + ((_rng.NextDouble() < 0.35) ? 1 : 0); // 2–3
-
-    float x = basePlat.X + basePlat.Width * Rand(0.15f, 0.45f);
-    float lastRight = x;
-    RectangleF prev = basePlat;
-
+    bool coinRush = _rng.NextDouble() < 0.40 + diff * 0.18;
+    float railY = Math.Max(84f, Math.Min(groundTop - 180f, ClientSize.Height * 0.30f));
+    RectangleF previous = entry;
+    int climbSteps = Math.Max(0, (int)Math.Ceiling((entry.Top - railY) / 64f));
+    int count = Math.Max(6, climbSteps + 4) + _rng.Next(0, 3);
     for (int i = 0; i < count; i++)
     {
-        float w = Rand(110f, 165f);
-        float y = Clamp(y0 + Rand(-10f, 10f), 34f, groundTop - 135f);
-
-        if (i > 0)
-        {
-            float gap = Rand(70f, 115f) + diff * 22f;
-            x = lastRight + gap;
-        }
-
-        RectangleF tp = new RectangleF(x, y, w, 18f);
-        if (!TryAddUpperPlatform(prev, tp, out tp))
-            break;
-
-        // meistens ein paar Coins dazu, damit es sich nach "zweitem Weg" anfühlt
-        if (_rng.NextDouble() < 0.70)
-            SpawnTopRouteCoins(tp, diff, coinRush: false);
-
-        // sehr selten ein Ceiling-Hazard oben (nicht übertreiben)
-        if (_rng.NextDouble() < (0.08f + diff * 0.08f))
-            TrySpawnTopRouteCeilingHazard(tp, diff, kind, coinRush: false);
-
-        prev = tp;
-        lastRight = tp.Right;
+        float targetY = railY + (i < 2 ? 0f : Rand(-12f, 12f));
+        float y = previous.Top + Clamp(targetY - previous.Top, -64f, 28f);
+        float width = i == count - 1 ? 170f : Rand(108f, 148f);
+        var platform = new RectangleF(previous.Right + Rand(60f, 100f) + diff * 16f, y, width, 18f);
+        if (!TryAddUpperPlatform(previous, platform, out platform)) break;
+        SpawnTopRouteCoins(platform, diff, coinRush);
+        if (coinRush) SpawnTopRouteCoinTrail(previous, platform, diff);
+        // Gefahren der Bonusspur bleiben oberhalb der Hauptstrecke.
+        if (i > 1 && i < count - 1) TrySpawnTopRouteCeilingHazard(platform, diff, kind, coinRush);
+        previous = platform;
     }
+    if (previous != entry) TrySpawnTopRouteBonus(previous, diff, coinRush);
+    _nextTopRouteAtMeters = metersAt + Rand(140f, 210f);
 }
 
 private bool TryAddUpperPlatform(RectangleF from, RectangleF candidate, out RectangleF placed)
@@ -1030,77 +932,30 @@ private void SpawnTopRouteCoinTrail(RectangleF from, RectangleF to, float diff)
         SpawnCoin(x, y, 18f);
     }
 }
-private void TrySpawnTopRouteReconnect(RectangleF last, float groundTop, float diff, SectionKind kind, bool coinRush)
-{
-    if (last.Width <= 0f) return;
-
-    float chance = coinRush ? 0.82f : (0.58f + diff * 0.10f);
-    if (kind == SectionKind.Easy) chance *= 1.06f;
-    if (kind == SectionKind.Hard) chance *= 0.95f;
-    if (_rng.NextDouble() > chance) return;
-
-    int steps = coinRush ? (2 + _rng.Next(0, 2)) : (1 + _rng.Next(0, 2));
-
-    RectangleF prev = last;
-    float x = last.Right;
-    float y = last.Y;
-
-    for (int i = 0; i < steps; i++)
-    {
-        float w = Rand(110f, 165f);
-        float gap = Rand(70f, 115f) + diff * 18f;
-        float drop = Rand(26f, 54f);
-
-        x += gap;
-        y = Clamp(y + drop, 34f, groundTop - 118f);
-
-        RectangleF tp = new RectangleF(x, y, w, 18f);
-        if (!TryAddUpperPlatform(prev, tp, out tp))
-            break;
-
-        if (_rng.NextDouble() < 0.72f)
-            SpawnTopRouteCoins(tp, diff, coinRush: false);
-
-        if (i > 0 && _rng.NextDouble() < 0.45f)
-            SpawnTopRouteCoinTrail(prev, tp, diff * 0.85f);
-
-        prev = tp;
-        x = tp.Right;
-
-        if (tp.Y >= groundTop - 145f)
-            break;
-    }
-}
-
 private void TrySpawnTopRouteBonus(RectangleF plat, float diff, bool coinRush)
 {
     if (plat.Width <= 0f) return;
-
-    // CoinRush: Bonus ist quasi Pflicht, damit sich das Risiko lohnt
-    float chance = coinRush ? 1.0f : (0.60f + diff * 0.14f);
-    if (chance > 0.97f) chance = 0.97f;
-
-    if (_rng.NextDouble() > chance) return;
 
     float s = coinRush ? 26f : 24f;
     float x = plat.X + plat.Width * Rand(0.35f, 0.65f) - s * 0.5f;
     float y = plat.Y - Rand(48f, 76f);
     var rect = new RectangleF(x, y, s, s);
+    _coins.RemoveAll(coin => rect.IntersectsWith(coin.Rect));
     if (!PickupSpaceClear(rect)) return;
 
     int coinReward = coinRush
-        ? (8 + (int)(diff * 8f) + _rng.Next(0, 6))
-        : (4 + (int)(diff * 5f) + _rng.Next(0, 4));
+        ? (20 + (int)(diff * 12f) + _rng.Next(0, 8))
+        : (12 + (int)(diff * 8f) + _rng.Next(0, 5));
 
     int scoreReward = coinRush
-        ? (420 + (int)(diff * 820f) + _rng.Next(0, 260))
-        : (200 + (int)(diff * 420f) + _rng.Next(0, 160));
+        ? (900 + (int)(diff * 820f) + _rng.Next(0, 260))
+        : (600 + (int)(diff * 520f) + _rng.Next(0, 160));
 
     // Perk: nur oben, damit man es wirklich "fühlt"
     TopBonusPerk perk = TopBonusPerk.None;
     float perkDur = 0f;
 
-    float perkChance = coinRush ? 0.92f : (0.22f + diff * 0.18f);
+    float perkChance = coinRush ? 1f : 0.75f;
 
     if (_rng.NextDouble() < perkChance)
     {

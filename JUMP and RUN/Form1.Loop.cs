@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 
 namespace JUMP_and_RUN
 {
@@ -13,12 +14,33 @@ namespace JUMP_and_RUN
         private bool _gameStarted;
         private bool _gameHasFocus;
         private bool _pauseMenuOpen;
+        private bool _timerResolutionActive;
+        private bool _hasRenderSample;
+        private float _previousPlayerX, _previousPlayerY, _previousCameraX;
+
+        [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint period);
+        [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint period);
+
+        private void ReleaseTimerResolution()
+        {
+            if (!_timerResolutionActive) return;
+            timeEndPeriod(1);
+            _timerResolutionActive = false;
+        }
+
+        private void ResetRenderInterpolation() => _hasRenderSample = false;
+        private float RenderFraction => _hasRenderSample ? Clamp(_accum / FixedDt, 0f, 1f) : 1f;
+        private float RenderPlayerX => _hasRenderSample ? Lerp(_previousPlayerX, playerX, RenderFraction) : playerX;
+        private float RenderPlayerY => _hasRenderSample ? Lerp(_previousPlayerY, playerY, RenderFraction) : playerY;
+        private float RenderCameraX => _hasRenderSample ? Lerp(_previousCameraX, cameraX, RenderFraction) : cameraX;
 
         private void PauseGameLoop()
         {
             _timer.Stop();
+            ReleaseTimerResolution();
             _sw.Stop();
             _accum = 0f;
+            ResetRenderInterpolation();
             _heldKeys.Clear();
             jumpBufferTimer = 0f;
         }
@@ -28,7 +50,11 @@ namespace JUMP_and_RUN
             if (!_gameStarted || !_gameHasFocus || _pauseMenuOpen || IsDisposed || Disposing)
                 return;
 
+            GameAudio.Prepare();
+            PrepareBackgroundForRun();
+            if (!_timerResolutionActive) _timerResolutionActive = timeBeginPeriod(1) == 0;
             _accum = 0f;
+            ResetRenderInterpolation();
             _sw.Restart();
             _timer.Start();
         }
@@ -40,6 +66,14 @@ namespace JUMP_and_RUN
             float dt = (float)_sw.Elapsed.TotalSeconds;
             _sw.Restart();
 
+            AdvanceGameFrame(dt);
+            Invalidate();
+        }
+
+        private void AdvanceGameFrame(float dt)
+        {
+            if (float.IsNaN(dt) || dt <= 0f) return;
+
             if (dt > 0.25f) dt = 0.25f;
 
             _accum += dt;
@@ -47,21 +81,17 @@ namespace JUMP_and_RUN
             int steps = 0;
             while (_accum >= FixedDt && steps < MaxStepsPerTick)
             {
+                _previousPlayerX = playerX;
+                _previousPlayerY = playerY;
+                _previousCameraX = cameraX;
+                _hasRenderSample = true;
                 UpdateGame(FixedDt);
                 _accum -= FixedDt;
                 steps++;
             }
 
             if (steps >= MaxStepsPerTick)
-                _accum = 0f;
-
-            if (steps == 0 && _accum > 0f)
-            {
-                UpdateGame(_accum);
-                _accum = 0f;
-            }
-
-            Invalidate();
+                _accum %= FixedDt;
         }
 
         private float SpeedAtMeters(float meters)
@@ -136,6 +166,7 @@ namespace JUMP_and_RUN
         private void RebaseIfNeeded()
         {
             if (cameraX < RebaseAtX) return;
+            ResetRenderInterpolation();
 
             float shift = RebaseShift;
 
@@ -323,36 +354,20 @@ namespace JUMP_and_RUN
             }
         }
 
-        private float DifficultyBoost()
-        {
-            // pro 300m minimal härter für die Plattform-Logik
-            float boost = _difficultyTier * 0.06f;
-            return Clamp(boost, 0f, 0.45f);
-        }
+        private int DifficultyTierAtMeters(float meters) => (int)Clamp(meters / MetersPerTier, 0f, 40f);
 
         private SectionKind PickSectionKind(float diff)
         {
             if (diff < 0.22f) return SectionKind.Easy;
 
-            if (diff > 0.35f && _chunksSinceHard >= 4)
+            if (_chunksSinceHard >= 4 - (int)(diff * 3f))
                 return SectionKind.Hard;
 
             double r = _rng.NextDouble();
 
-            // Mini-Events: hier wird bewusst stark gewichtet, damit es sich wirklich nach "Phase" anfühlt
-            if (_activeEvent == RunEventKind.LaserPhase)
-                r = r * 0.42;                 // landet fast immer im Laser-Bereich
-            else if (_activeEvent == RunEventKind.StomperPhase)
-                r = 0.42 + (r * 0.26);        // landet fast immer im Stomper-Bereich
-
-
-            if (diff < 0.45f)
-                return (r < 0.70) ? SectionKind.Normal : SectionKind.Easy;
-
-            if (diff < 0.75f)
-                return (r < 0.25) ? SectionKind.Hard : SectionKind.Normal;
-
-            return (r < 0.48) ? SectionKind.Hard : SectionKind.Normal;
+            float hardChance = 0.10f + diff * 0.50f;
+            float easyChance = 0.22f * (1f - diff);
+            return r < hardChance ? SectionKind.Hard : r > 1f - easyChance ? SectionKind.Easy : SectionKind.Normal;
         }
     }
 }

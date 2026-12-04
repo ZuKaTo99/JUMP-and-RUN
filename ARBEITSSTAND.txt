@@ -1,94 +1,200 @@
-Arbeitsstand – Fortsetzung am 03.12.2026
+Arbeitsstand – 04.12.2026
 
-Priorität
-Weiterhin zuerst Gameplay prüfen und Fehler beheben. Danach UI, Levelgestaltung
-und echte Grafik-Assets. Weitere Speicherverbesserungen bleiben zurückgestellt.
+Aktueller Nutzerauftrag
+Offline-Shop überarbeiten und Levelhintergrund mit passenden Assets aufwerten.
+Keine zusätzlichen Tutorialtexte im Run, insbesondere kein BONUS / 2x SPACE.
+Ergänzung: Umgebungswechsel alle 300m im Asset-Konzept berücksichtigen.
+Farbvarianten einer einzigen Stadt sind dafür nur ein Zwischenstand.
+Speicherverbesserungen bleiben zurückgestellt.
 
-In dieser Runde behoben
-- Hindernisse dürfen nicht mehr in der natürlichen Fallbahn hinter dem rechten
-  Ende einer oberen Plattform liegen. Berechnung berücksichtigt beide
-  Windrichtungen, Lauftempo, Spielerbreite und einen kurzen Landepuffer.
-- Schutz gilt in beiden Erzeugungsreihenfolgen: Hindernis nach oberem Weg und
-  oberer Weg nach bereits vorhandenem Hindernis.
-- Obere Plattformen meiden jetzt den vollständigen Bewegungsbereich fahrender
-  Plattformen, statt nur deren momentane Position zu prüfen.
-- Auslöser war unter anderem eine obere Route bei Seed 7, deren Rückweg zur
-  unteren Plattform direkt in den Bewegungsbereich einer Säge führte.
+Umgebungen – aktueller Umsetzungsstand
+- Acht eigenständige Umgebungen für die vorhandenen acht Theme-Plätze:
+  Neonstadt -> Wartungsfabrik -> überwucherte Industrieruinen -> Kristallmine ->
+  vereiste Kühlstation -> Sturmstation -> Vulkan-Gießerei -> Orbitalhangar.
+- Je 300m; nach 2400m wiederholt sich die Kulissenfolge. Schwierigkeit bleibt separat.
+- Eingebaut: Stadt von 0 bis 300m, eigene Wartungsfabrik von 300 bis 600m,
+  eigene überwucherte Ruinen von 600 bis 900m. Neue originale PNGs mit image_gen.
+- Ab 900m sind die fünf weiteren Kulissen noch offen; dort werden weiterhin
+  Farbvarianten der Stadt verwendet. Die acht Plätze wiederholen sich ab 2400m.
+- Wechsel beginnt exakt an der 300m-Grenze. Während der folgenden 12m schiebt
+  sich die neue Kulisse mit einer schmalen weichen Naht von rechts ins Bild.
+- Alle acht Zeichenebenen werden vor dem Start der Spieluhr vorbereitet.
+  F11 bereitet nach dem Größenwechsel erneut vor und setzt die Frame-Uhr zurück.
+- Cache auf acht Plätze der aktuellen Fenstergröße begrenzt; alte Größen werden
+  freigegeben. Unter dem Panorama unbenutzte Teile der Basisbilder entfallen.
+- Alpha nur auf kleinen temporären Bildstreifen anwenden. Eine Farbmatrix auf
+  der ganzen großen Panorama-Quelle war im Versuch sehr teuer und ist entfernt.
+- Neue Ressourcen: JUMP and RUN/Assets/maintenance-factory-panorama-v1.png und
+  JUMP and RUN/Assets/overgrown-ruins-panorama-v1.png; zugehörige -source.txt
+  enthalten jeweils Herkunft und vollständigen Prompt. Original-PNGs unverändert.
+- Keine Abschnittstexte im Run; Lava und Gefahren bleiben eindeutig erkennbar.
+- Einzelheiten: JUMP_AND_RUN_INFO.txt, Gestaltungsziel für wechselnde Umgebungen.
 
-Abgeschlossene feste Gameplay-Prüfungen
-- Die offene 50m-Erweiterung besteht in Normal und Hardcore: Landung vor Laser,
-  Coins, absichtlicher Fehlversuch, tatsächlicher Tod, Checkpoint-Respawn und
-  eingesammelte Münzen bleiben verbraucht.
-- 24 Rückwege von oberen Plattformen mit generierten Sägen bestanden:
-  zwei Seeds, zwei Geschwindigkeiten, beide Modi und drei Windrichtungen.
-- Neue Prüfung verhindert obere Plattformen im zukünftigen Fahrbereich einer
-  beweglichen Plattform, obwohl sich beide anfangs noch nicht berühren.
-- Final Debug --gameplay: 207549 Assertions, 20138 Hauptpfad-Verbindungen über
-  48 Seeds, 768 Hindernisfälle, 300000 Physikschritte; bestanden.
-- Final Release --gameplay: 203434 Assertions, 20061 Hauptpfad-Verbindungen über
-  48 Seeds, 768 Hindernisfälle, 300000 Physikschritte; bestanden.
-- Speicher- und Menütests wurden in dieser Runde nicht erneut ausgeführt.
-- Gerenderte Spielszenen kontrolliert; Footer-Meldungen verdecken die
-  Spielfigur und normalen Landeflächen in den angesehenen Szenen nicht.
+Vorherige Fortsetzung – Shop und erste Stadtgrafik (weiterhin enthalten)
+- Offline-Shop als größenveränderbare Werkstatt mit Kategorien, Suche, Inventarfilter,
+  klaren Preisen, Besitz-/Aktivstatus und passender Vorschau pro Gegenstand.
+- Animierter echter Runner statt einfacher Vorschaufigur. Skinfarbe, Aura,
+  Plasma-/Rainbow-Trail und die kleinen Listensymbole passen zum Gegenstand.
+- Kaufen rüstet direkt aus und behält die Auswahl. Bereits gekaufte Dinge
+  werden beim Ausrüsten nicht erneut berechnet; fehlende Coins werden angezeigt.
+- Alte Kaufhinweise werden beim Wechsel des Gegenstands zurückgesetzt.
+- Bestehende Gegenstands-IDs, Preise und Speicher-APIs bleiben erhalten.
+- Neues originales transparentes Industrie-/Stadtpanorama aus image_gen,
+  eingebettet als Ressource, mit Parallax und Farbgebung für acht Themes.
+- Panorama und passender Gradient werden gemeinsam vorbereitet. Pro Bild
+  werden nur fertige Bitmaps kopiert; verdeckte Basisflächen entfallen.
+- Hintergrund wird vor Wiederaufnahme der Spieluhr vorbereitet.
+- BONUS / 2x SPACE und die lange Steuerungshilfe im Run-HUD entfernt.
+  Funktionale Spielwerte, Statusanzeigen und Ereignismeldungen bleiben erhalten.
+- Asset: JUMP and RUN/Assets/neon-city-panorama-v1.png
+- Vollständiger Prompt: JUMP and RUN/Assets/neon-city-panorama-v1-source.txt
+- Tests/ShopEnvironmentTests.cs und eigener --shop-Modus ergänzt.
 
-Längere Eingabe-Diagnosen (keine bestandenen 600m-Regressionen)
-- Testspieler nutzt reguläre Eingabehandler und UpdateGame ohne Versetzen der
-  Figur oder Unverwundbarkeit. Zwölf Seeds, jeweils Normal und Hardcore.
-- Testspieler korrigiert: obere Plattformen werden berücksichtigt; kurz vor
-  einer Landung wird kein Stand auf der Plattform vorgetäuscht; dadurch wird
-  ein verfrühter Doppelsprung vermieden. Unterschiedliche Sprunglängen beim
-  Wiederholen; Stampfer-Fahrbereich wird früh erkannt, Dash bleibt am Boden.
-- Final Debug: alle 24 Läufe erreichen 600m, mit null oder einem Tod pro Lauf.
-- Final Release: 19 von 24 erreichen 600m, mit bis zu zwei Toden bei diesen Läufen.
-- Noch offen: Release Seed 17 in beiden Modi bei etwa 333m, Seed 607 Normal bei
-  etwa 379m und Seed 1234 in beiden Modi bei etwa 213m. Jeweils Abbruch nach
-  15 Versuchen. Steuerungsgrenzen des Testspielers und tatsächliche
-  Hindernis-/Phasenprobleme müssen noch sauber unterschieden werden.
-- Abbrüche allein sind kein Beleg für unpassierbare Strecken. Nicht behaupten,
-  alle längeren Release-Läufe oder das gesamte Spiel seien fehlerfrei.
+Bisherige Gameplay-Verbesserungen (weiterhin enthalten)
+1. Bildtaktung und Renderkosten
+- Reine 180Hz-Physikschritte; Zwischenstände werden beim Zeichnen interpoliert.
+- Restzeiten kleiner als ein Physikschritt bleiben im Akkumulator.
+- Aufholen bis zu 30 Schritten statt bisher 12; 80ms-Hänger verlieren keine Zeit.
+- Pause, Respawn, Rebase und Viewportwechsel setzen die Interpolation zurück.
+- Timerintervall 8ms, timeBeginPeriod(1) nur im aktiven, fokussierten Spiel.
+  Freigabe mit timeEndPeriod bei Pause und Dispose.
+- Sound-WAVs werden vor dem Lauf geladen, nicht einzeln beim ersten Ereignis.
+- Gradient, Nebelstreifen und Scanlines als Bitmap zwischengespeichert.
+  Sterne, Neonblöcke, Skyline und Raster bleiben animiert/parallax.
 
-Sichtbarer Fenstertest
-- Aktuellen separaten LivePlaytest gebaut und gestartet. Bewegung und Sprünge
-  im echten Fenster beobachtet, ungefähr 17,6m erreicht, kein Tod.
-- Längeren verlässlichen Fenstertest nicht abgeschlossen, weil der Vordergrund
-  wieder durch parallele Arbeit in Visual Studio/Explorer belegt war.
-- Diesen Testhost anschließend mit Alt+F4 geschlossen. Leere Fensterliste für
-  LivePlaytest und beendeter Startprozess bestätigen das Schließen.
-- Keine nativen Checkpoint-, Coin- oder Respawn-Erfolge aus dieser Runde ableiten.
+2. Schwierigkeit
+- Tempo und Strecken-Schwierigkeit wechseln gemeinsam alle 300m.
+- Die alte Schwierigkeitssättigung schon bei 180m ist entfernt.
+- Die Schwierigkeit berücksichtigt die Position der erzeugten Plattform,
+  daher gelten die Stufen auch bei vorausgenerierter Strecke.
+- Frühere harte Abschnitte, höhere Hindernischance und gezieltere Abstände.
+- Grenzen der Sprungphysik, Wind und dynamische Bewegungsbereiche bleiben
+  Sicherheitsbedingungen. Bestehende Tempo-/Tier-Obergrenzen bleiben erhalten.
 
-Nächste Schritte
-1. Die oben genannten Release-Sequenzen gezielt anhand der letzten Traces,
-   Geometrie und Stampfer-/Hindernisphasen untersuchen. Nicht weiter nur die
-   pauschale 600m-Suche oder Sprungschwellen wiederholen. Konkrete sichere
-   Eingabefolgen mit Ankunft von der vorherigen Plattform prüfen.
-2. Einen längeren sichtbaren Lauf abschließen, wenn der Vordergrund für das
-   Spiel frei bleibt. Spielgefühl und Hörprobe sind noch nicht abgedeckt.
-3. Danach UI/Levelgestaltung und richtige Grafik-Assets angehen.
+3. Bonusabschnitte
+- Erste Chance ab 90m, danach Abstände von ungefähr 140–210m.
+- Niedrige lila Himmel-Cluster und die alte Einstiegstreppe entfallen.
+- Einstieg etwa 125–133px über der Basis: Doppelsprung erforderlich.
+- Mehrere höhere, schmalere Plattformen bilden eine eigene Bonusspur.
+- Die Spur liegt bei etwa 30% Fensterhöhe. Vollbild erhält zusätzliche
+  Aufstiegsstufen; die Verbindungen wurden bei drei Windrichtungen geprüft.
+- Hauptstrecke hält unter der Spur mindestens 118px Höhenabstand.
+- Coin-Reihen, Coin-Rush und stärkere Abschlussbelohnung: mindestens 12 Coins
+  plus Score, bei Coin-Rush mindestens 20 Coins; höhere PowerUp-Chance.
+- Kompakter HUD-Bereich hält die Spur frei; kein Einstiegshinweis im Run.
 
-Ergebnisse und aufgeräumte Ordner
-Alle bisherigen temporären jr-Ordner wurden nach
-Tests/TestResults/2026-12-03-gameplay verschoben. Keine davon mehr im Projektstamm.
-- Debug/Gameplay-Final/result.txt: letzter fester Debug-Test.
-- Release/Gameplay-Final/result.txt: letzter fester Release-Test.
-- Debug/Playthrough-Final/playthroughs.csv: 24/24 Ziele erreicht.
-- Release/Playthrough-Final/playthroughs.csv: 19/24 Ziele erreicht.
-- Dazu jeweils Traces, PNGs und Geometrieaufzeichnungen.
-- Debug/native-live-run.csv: aktueller sichtbarer Fenstertest.
-- PreviousNative und PreviousLive: ältere Testordner der vorherigen Runde.
-Die generierten bin/obj/host-obj-Ordner der aktuellen Debug-/Release-Prüfungen
-wurden nach dem Archivieren entfernt. Ergebnisse bleiben erhalten.
+4. Erste echte Grafik und Animation
+- Neuer originaler Roboter-Sprite aus eingebautem image_gen (transparent).
+- Vier Laufphasen sowie Stand, Sprung, Fall und Dash.
+- Skinfarbe, Aura und Trails bleiben wirksam; Richtung wird gespiegelt.
+- Atlas als EmbeddedResource, kleine Zeichenbilder vorab gecacht.
+- Originalgrafik: JUMP and RUN/Assets/runner-robot-v1.png
+- Vollständiger Prompt und Herkunft: JUMP and RUN/Assets/runner-robot-v1-source.txt
+- Original PNG unverändert in das Projekt kopiert, keine Bildbearbeitungs-CLI.
+- Weitere Plattform-/Hindernisgrafiken sind noch nicht ersetzt.
 
-Build-Hinweise
-MSBuild:
-C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe
-TEMP und TMP für Build-Prozesse auf einen beschreibbaren eigenen Ordner setzen,
-z.B. den vorhandenen Ordner:
+Verifikation
+- Debug --gameplay: 181777 Assertions, bestanden.
+- Release --gameplay: 182588 Assertions, bestanden.
+- --shop: je 13278 Assertions in Debug und Release bestanden; Käufe, Ausrüsten,
+  keine doppelten Abbuchungen, Filter/Suche, Auswahlwechsel, fehlende Coins,
+  drei Fenstergrößen und erneutes Laden des isolierten Testprofils.
+- Drei unterschiedliche eingebettete Panoramen, acht Theme-Plätze,
+  UpdateGame-Grenzfälle bei 300/600/900/2400/2700m, fünf Übergangsstufen,
+  vollständig gezeichnete Flächen und korrekte Anfangs-/Endbilder geprüft.
+- Cache-Wiederverwendung über mehrere Zyklen, Austausch bei Größenwechsel,
+  unveränderte Levelgeometrie und Full-HD-Rendering geprüft.
+- Enthalten: 768 Hindernisfälle, mehr als 15000 Hauptpfad-Verbindungen über
+  48 Seeds und drei Winde, 300000 Physikschritte, Ressourcen/GDI stabil.
+- 20 hohe Bonusstrecken und Abschlussbelohnungen geprüft.
+- Zwölf tatsächliche Doppelsprung-Einstiege mit regulären Eingaben bestanden
+  (beide Modi, Grund-/Maximaltempo, drei Windrichtungen).
+- Normale Sprünge erreichen diesen Einstieg nicht.
+- 300m-Grenzen, Frame-Akkumulator, Interpolation, 80ms-Hänger und Grafik geprüft.
+- 50m-Sequenz mit Coins, Tod und Checkpoint-Respawn besteht weiterhin.
+- Grafik und Spielszenen visuell anhand der gerenderten PNGs kontrolliert,
+  einschließlich der Bonusspur im oberen Drittel bei 1920x1080.
+- Normale Debug- und Release-Spielversionen erfolgreich gebaut.
+
+Render-Messung, Release, jeweils 180 warme Offscreen-Zeichnungen
+Vorher: 900x500 Mittel 5,40ms / p95 5,50ms;
+        1920x1080 Mittel 19,02ms / p95 19,37ms.
+Aktuell inklusive animiertem Sprite und unterschiedlicher Umgebungen:
+        900x500 Stadt/Fabrik/Ruinen Mittel 2,98/3,12/3,10ms;
+        Übergänge Mittel 4,47/4,46ms, p95 maximal 4,61ms.
+        1920x1080 Stadt/Fabrik/Ruinen Mittel 8,84/8,12/7,96ms;
+        Übergänge Mittel 12,31/12,19ms, p95 maximal 13,27ms.
+Einmalige Cache-Vorbereitung außerhalb der Spieluhr: ungefähr 255ms bei 900x500,
+357ms bei Full HD. Pixelpuffer aller acht Ebenen ungefähr 21,7 / 103,7 MiB,
+zuzüglich Originalgrafiken und kleiner Übergangspuffer. Die Puffer wachsen
+nicht mit der Laufstrecke; bei Größenwechsel werden alte Ebenen freigegeben.
+Das sind CPU-Zeichenzeiten auf Bitmap, keine gemessenen Monitor-/DWM-FPS.
+Es fand heute kein verlässlicher längerer sichtbarer Fenstertest statt.
+Keine vollständige Ruckel- oder Fehlerfreiheit behaupten.
+
+Längere Diagnoseläufe
+- Aktuelle Release-Hauptstrecke: 16/24 Läufe erreichen 600m.
+- Offen: Seed 2 beide Modi (~217m), Seed 3 Normal (~529m), Seed 4 Hardcore
+  (~387m), Seed 17 beide Modi (~186/231m), Seed 1234 beide Modi (~476/477m).
+- Jeweils Abbruch nach 15 Versuchen; begrenzter Testspieler, keine Beweise
+  für unpassierbare Strecken. Situationen gezielt mit Geometrie/Phasen prüfen.
+- Testspieler folgt auf der Hauptstrecke nicht automatisch den optionalen
+  Doppelsprung-Einstiegen. Bonus-Einstiege haben eigene reale Eingabesequenzen.
+- Die alten Diagnosezahlen vom 03.12. gelten für den Stand vor der neuen Balance.
+
+Ergebnisordner
+Tests/TestResults/environments/
+- Scenes-Release-Checked / Scenes-Debug: aktuelle Shop-, Kulissen- und
+  Übergangsprüfungen. Im Checked-Ordner sind nur die Renderfixtures für
+  Stufenanzeige und Standposition der Figur abschließend angeglichen.
+- Gameplay-Release / Gameplay-Debug: aktuelle vollständige Gameplay-Tests.
+- Performance-Release-2: Messung nach Umstellung auf kleine Alpha-Bildstreifen.
+- Performance-Release-1: verworfener langsamer Überblendungsversuch.
+- environment-1/2.png und environment-fullhd-1/2.png: Fabrik-/Ruinen-Spielfixtures.
+- transition-*.png: fünf gerenderte Übergangsstufen je neuer Umgebung.
+- build-debug / build-release: isolierte Test-Builds.
+
+Vorherige Shop-Runde:
+Tests/TestResults/shop-environment/
+- Shop-Columns-2 / Shop-Debug-Columns: finale Shop-/Hintergrundprüfungen und
+  Ansichten einschließlich Kategorien, Icons und korrigierter Spaltenbreiten.
+- Gameplay-Verified / Gameplay-Debug-Verified: damalige vollständige Gameplay-Tests.
+- Performance-Verified: damalige Zeichenmessung.
+- Nummerierte/final benannte ältere Unterordner sind Zwischenstände;
+  nicht sämtliche Namensbestandteile "Final" bedeuten den neuesten Stand.
+
+Vorherige Gameplay-/Balance-Runde:
+Tests/TestResults/2026-12-04/
+- Gameplay-Debug-Responsive: damaliger vollständiger Debug-Gameplay-Test.
+- Gameplay-Release-Responsive: damaliger vollständiger Release-Gameplay-Test.
+- Performance-1: Messung vor Hintergrund-Cache und Sprite.
+- Performance-Release-Final: damalige Messung inklusive Sprite, noch ohne Stadt.
+- Playthrough-Responsive-Final: aktuelle 24 längere Release-Diagnoseläufe.
+- Weitere nummerierte Ordner enthalten Zwischenstände, teils fehlgeschlagene
+  Test- oder Controller-Versionen. Nur die oben genannten finalen auswerten.
+- build-debug und build-release: isolierte Test-Builds.
+Vorherige Ergebnisse bleiben unter Tests/TestResults/2026-12-03-gameplay erhalten.
+
+Spiel starten
+JUMP and RUN/bin/Debug/JUMP and RUN.exe
+JUMP and RUN/bin/Release/JUMP and RUN.exe
+Beide wurden aus dem aktuellen Quellcode gebaut; Bildressource ist eingebettet.
+
+Nächste sinnvolle Schritte
+- Nutzerfeedback zum sichtbaren Laufgefühl, zur ersten 300m-Stufe und zum
+  Bonus-Einstieg aufnehmen. Nicht aus Offscreen-Zeiten absolute FPS ableiten.
+- Die acht offenen längeren Diagnosesituationen gezielt untersuchen.
+- Fünf weitere eigenständige Umgebungs-Assets ab 900m umsetzen; nächster Abschnitt
+  ist die Kristallmine. Fabrik und Ruinen samt Übergängen sind bereits eingebaut.
+- Plattform-/Hindernis-Assets und weitere Animationen aufwerten. Spielfigur
+  und Hintergrund haben echte Grafik; Plattformen/Hindernisse sind noch offen.
+
+Build
+MSBuild: C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe
+Für Tool-Builds TEMP und TMP auf einen beschreibbaren Ordner setzen, z.B.:
 C:/Users/sakar.birkan/.codex/visualizations/2026/11/16/01a1e312-18f9-7641-b6d7-8c950c67d43a/jt-BOV86m
-Tests/RegressionTests.csproj bauen, frischen Ergebnisordner und --gameplay oder
---playthrough angeben. OutDir und BaseIntermediateOutputPath bei separaten
-Builds absolut mit abschließendem Schrägstrich an MSBuild übergeben.
-Keine gespeicherten Test-Binärdateien aus PreviousNative für aktuelle Tests nutzen.
+Tests/RegressionTests.csproj mit --shop, --gameplay, --performance oder --playthrough;
+pro Testaufruf frischen Ausgabeordner verwenden. Details in Tests/README.txt.
 
-Die vielen vorhandenen Änderungen stammen aus mehreren Arbeitsrunden.
-Nichts pauschal zurücksetzen und keine fremden Änderungen überschreiben.
-Version V5.6.9 und Theme-Wechsel alle 300m bleiben erhalten.
+Keine fremden Änderungen zurücksetzen. Version V5.6.9 und Theme-Wechsel alle
+300m bleiben erhalten. Während dieser Runde keine neuen Speicheränderungen.

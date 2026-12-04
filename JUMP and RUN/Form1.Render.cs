@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -26,7 +26,7 @@ private void DrawGround(Graphics g)
             int px = 6;
             for (int x = -px; x < ClientSize.Width + px; x += px)
             {
-                float wx = cameraX + x;
+                float wx = RenderCameraX + x;
                 float wave =
                     (float)Math.Sin(wx * 0.045f + _lavaTime * 6.0f) * 3.0f +
                     (float)Math.Sin(wx * 0.11f + _lavaTime * 3.0f) * 1.4f;
@@ -38,7 +38,7 @@ private void DrawGround(Graphics g)
 
             for (int x = 10; x < ClientSize.Width; x += 34)
             {
-                float wx = cameraX + x;
+                float wx = RenderCameraX + x;
                 float bob = (float)Math.Sin(_lavaTime * 2.2f + wx * 0.06f) * 6f;
                 float by = groundTop + 18f + bob;
 
@@ -57,7 +57,7 @@ private void DrawGround(Graphics g)
                 int a = (int)(Clamp(p.Life / 0.85f, 0f, 1f) * 255f);
                 _particleBrush.Color = Color.FromArgb(a, p.Color);
 
-                float sx = p.X - cameraX;
+                float sx = p.X - RenderCameraX;
                 g.FillEllipse(_particleBrush, sx, p.Y, p.Size, p.Size);
             }
         }
@@ -69,7 +69,7 @@ private void DrawGround(Graphics g)
             {
                 var f = _fireballs[i];
 
-                float sx = f.X - cameraX;
+                float sx = f.X - RenderCameraX;
                 float t = Clamp(f.Life / 1.65f, 0f, 1f);
 
                 int aOuter = (int)(220 * t);
@@ -100,23 +100,23 @@ private void DrawGround(Graphics g)
                 RectangleF p = _platforms[i];
                 // Ice-Plattformen leicht blau einfärben
                 if (IsIcePlatform(p))
-                    e.Graphics.FillRectangle(_iceBrush, p.X - cameraX, p.Y, p.Width, p.Height);
+                    e.Graphics.FillRectangle(_iceBrush, p.X - RenderCameraX, p.Y, p.Width, p.Height);
                 else
-                    e.Graphics.FillRectangle(_platformBrush, p.X - cameraX, p.Y, p.Width, p.Height);
+                    e.Graphics.FillRectangle(_platformBrush, p.X - RenderCameraX, p.Y, p.Width, p.Height);
             }
 
             // Upper Route (Risk/Reward)
             for (int i = 0; i < _topPlatforms.Count; i++)
             {
                 RectangleF p = _topPlatforms[i];
-                e.Graphics.FillRectangle(_topPlatformBrush, p.X - cameraX, p.Y, p.Width, p.Height);
-                e.Graphics.DrawRectangle(Pens.Black, p.X - cameraX, p.Y, p.Width, p.Height);
+                e.Graphics.FillRectangle(_topPlatformBrush, p.X - RenderCameraX, p.Y, p.Width, p.Height);
+                e.Graphics.DrawRectangle(Pens.Black, p.X - RenderCameraX, p.Y, p.Width, p.Height);
             }
 
             for (int i = 0; i < _topBonuses.Count; i++)
             {
                 var b = _topBonuses[i];
-                float x = b.Rect.X - cameraX;
+                float x = b.Rect.X - RenderCameraX;
 
                 e.Graphics.FillEllipse(_topBonusBrush, x, b.Rect.Y, b.Rect.Width, b.Rect.Height);
                 e.Graphics.DrawEllipse(Pens.Black, x, b.Rect.Y, b.Rect.Width, b.Rect.Height);
@@ -135,23 +135,23 @@ private void DrawGround(Graphics g)
             for (int i = 0; i < _fallingPlatforms.Count; i++)
             {
                 RectangleF p = _fallingPlatforms[i].Rect;
-                e.Graphics.FillRectangle(_fallBrush, p.X - cameraX, p.Y, p.Width, p.Height);
-                e.Graphics.DrawRectangle(Pens.Black, p.X - cameraX, p.Y, p.Width, p.Height);
+                e.Graphics.FillRectangle(_fallBrush, p.X - RenderCameraX, p.Y, p.Width, p.Height);
+                e.Graphics.DrawRectangle(Pens.Black, p.X - RenderCameraX, p.Y, p.Width, p.Height);
             }
 
             // Moving platforms
             for (int i = 0; i < _movingPlatforms.Count; i++)
             {
                 RectangleF p = _movingPlatforms[i].Rect;
-                e.Graphics.FillRectangle(_moveBrush, p.X - cameraX, p.Y, p.Width, p.Height);
-                e.Graphics.DrawRectangle(Pens.Black, p.X - cameraX, p.Y, p.Width, p.Height);
+                e.Graphics.FillRectangle(_moveBrush, p.X - RenderCameraX, p.Y, p.Width, p.Height);
+                e.Graphics.DrawRectangle(Pens.Black, p.X - RenderCameraX, p.Y, p.Width, p.Height);
             }
 
             // Pads
             for (int i = 0; i < _pads.Count; i++)
             {
                 RectangleF p = _pads[i].Rect;
-                float x = p.X - cameraX;
+                float x = p.X - RenderCameraX;
 
                 e.Graphics.FillRectangle(Brushes.Cyan, x, p.Y, p.Width, p.Height);
                 e.Graphics.DrawRectangle(Pens.Black, x, p.Y, p.Width, p.Height);
@@ -171,7 +171,7 @@ private void DrawGround(Graphics g)
             {
                 var h = _hazards[i];
                 RectangleF r = h.Rect;
-                float x = r.X - cameraX;
+                float x = r.X - RenderCameraX;
 
                 if (h.Kind == HazardKind.Spikes)
                 {
@@ -230,7 +230,7 @@ private void DrawGround(Graphics g)
             for (int i = 0; i < _lasers.Count; i++)
             {
                 var l = _lasers[i];
-                float x = l.Rect.X - cameraX;
+                float x = l.Rect.X - RenderCameraX;
 
                 if (l.IsOn)
                 {
@@ -247,7 +247,7 @@ private void DrawGround(Graphics g)
             for (int i = 0; i < _stompers.Count; i++)
             {
                 var s = _stompers[i];
-                float x = s.Rect.X - cameraX;
+                float x = s.Rect.X - RenderCameraX;
 
                 e.Graphics.FillRectangle(Brushes.DarkGray, x, s.Rect.Y, s.Rect.Width, s.Rect.Height);
                 e.Graphics.DrawRectangle(Pens.Black, x, s.Rect.Y, s.Rect.Width, s.Rect.Height);
@@ -258,15 +258,15 @@ private void DrawGround(Graphics g)
             for (int i = 0; i < _coins.Count; i++)
             {
                 RectangleF c = _coins[i].Rect;
-                e.Graphics.FillEllipse(Brushes.Gold, c.X - cameraX, c.Y, c.Width, c.Height);
-                e.Graphics.DrawEllipse(Pens.Black, c.X - cameraX, c.Y, c.Width, c.Height);
+                e.Graphics.FillEllipse(Brushes.Gold, c.X - RenderCameraX, c.Y, c.Width, c.Height);
+                e.Graphics.DrawEllipse(Pens.Black, c.X - RenderCameraX, c.Y, c.Width, c.Height);
             }
 
             // PowerUps
             for (int i = 0; i < _powerups.Count; i++)
             {
                 var p = _powerups[i];
-                float x = p.Rect.X - cameraX;
+                float x = p.Rect.X - RenderCameraX;
 
                 Brush b;
                 string label;
@@ -288,7 +288,7 @@ private void DrawGround(Graphics g)
             for (int i = 0; i < _checkpoints.Count; i++)
             {
                 RectangleF c = _checkpoints[i].Rect;
-                float cx = c.X - cameraX;
+                float cx = c.X - RenderCameraX;
 
                 Brush b = (_checkpoints[i].Id == _activeCheckpointId) ? Brushes.Lime : Brushes.Yellow;
 
@@ -347,31 +347,20 @@ private void DrawGround(Graphics g)
             float meters = CurrentRunMeters();
             string name = string.IsNullOrWhiteSpace(AppSettings.PlayerName) ? "Spieler" : AppSettings.PlayerName;
 
-            string hudLine =
-                AutoRunner
-                ? "Hardcore Modus: AN | SPACE = Jump | ESC = Pause | F11 = Vollbild"
-                : "Hardcore Modus: AUS | D/→ = vor | A/← = zurück | SPACE = Jump | ESC = Pause | F11 = Vollbild";
-
             // HUD-Lines sammeln (damit Box automatisch passt)
             _hudLines.Clear();
             var lines = _hudLines;
             if (CompactHud)
             {
-                lines.Add(("Spieler: " + name + (AutoRunner ? " | Hardcore: AN" : " | Hardcore: AUS"), Brushes.BlueViolet));
-                lines.Add((AutoRunner ? "SPACE: Sprung | SHIFT: Dash" : "A/D, ←/→: Laufen | SPACE: Sprung", Brushes.White));
-                lines.Add((AutoRunner ? "ESC: Pause | F11: Vollbild" : "SHIFT: Dash | ESC: Pause | F11: Vollbild", Brushes.White));
-                lines.Add(($"Strecke: {meters:0.00}m | Score: {score}", Brushes.Yellow));
-                lines.Add(($"Coins: {coinsCollected} | Bank: {AppSettings.TotalCoins}", Brushes.Yellow));
+                lines.Add(($"{meters:0.0}m | Stufe {_difficultyTier + 1}" + (AutoRunner ? " | Hardcore" : ""), Brushes.Cyan));
+                lines.Add(($"Score: {score} | Coins: {coinsCollected}", Brushes.Yellow));
                 lines.Add(($"CP: {checkpointsReached} | Tode: {deaths} | Events: {_eventsSurvivedThisRun}", Brushes.Lime));
-                lines.Add(($"Tod-Strafe: -{CalcDeathPenaltyTotal(deaths)}", _neonRedBrush));
-                lines.Add(($"Nächster Tod: -{CalcDeathPenaltyThisDeath(deaths + 1)}", _neonRedBrush));
             }
             else
             {
-                lines.Add((hudLine, Brushes.White));
                 lines.Add(("Spieler: " + name, Brushes.BlueViolet));
                 lines.Add(("Checkpoints: " + checkpointsReached, Brushes.Lime));
-                lines.Add(("Meters: " + meters.ToString("0.00") + "m", Brushes.Yellow));
+                lines.Add(($"Meters: {meters:0.00}m | Stufe {_difficultyTier + 1}" + (AutoRunner ? " | Hardcore" : ""), Brushes.Yellow));
                 lines.Add(($"Score: {score}   Coins: {coinsCollected} (+{CoinExtraScore})   Tode: {deaths}", Brushes.Yellow));
                 lines.Add(("Bank-Coins: " + AppSettings.TotalCoins, Brushes.Silver));
                 lines.Add(("Events geschafft: " + _eventsSurvivedThisRun, Brushes.Cyan));
@@ -409,6 +398,8 @@ private void DrawGround(Graphics g)
             float boxY = 8f;
 
             var boxRect = new RectangleF(boxX, boxY, boxW, boxH);
+            var actor = new RectangleF(RenderPlayerX - RenderCameraX, RenderPlayerY, playerW, playerH);
+            if (boxRect.IntersectsWith(actor)) return;
             var shadowRect = new RectangleF(boxX + 2f, boxY + 2f, boxW, boxH);
 
             var oldSmooth = g.SmoothingMode;
