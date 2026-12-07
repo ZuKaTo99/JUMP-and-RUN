@@ -59,6 +59,8 @@
     <Compile Include="AppSettings.cs" />
     <Compile Include="GameStorage.cs" />
     <Compile Include="GameAudio.cs" />
+    <Compile Include="FrameTimer.cs" />
+    <Compile Include="GameWarmup.cs" />
     <Compile Include="GameArt.cs" />
     <Compile Include="Form1.cs">
       <SubType>Form</SubType>

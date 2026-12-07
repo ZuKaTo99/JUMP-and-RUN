@@ -10,59 +10,35 @@ namespace JUMP_and_RUN
 {
     public partial class Form1 : Form
     {
-        private readonly Timer _timer = new Timer();
+        private readonly FrameTimer _timer;
         private readonly Stopwatch _sw = new Stopwatch();
         private float _accum = 0f;
 
 
-        // todes-strafe (score abzug)
-        // Staffel: 1. Tod -100, 2. -200, 3. -400, 4. -800 ... (verdoppelt sich immer weiter)
-        // WICHTIG: Im Score wird die GESAMTSTRAFE abgezogen (100+200+400+...)
+        // 100/200/400/800, danach gedeckelt. Nur tatsächlich vorhandene Punkte
+        // abziehen: neue Belohnungen nach einem Tod bleiben sofort sichtbar.
+        private const int DeathPenaltyBase = 100;
+        private long _deathPenaltyApplied;
 
-        private const int DeathPenaltyBase = 100; // 1. Tod = 100
-
-        // Strafe nur für DIESEN Tod: 100 * 2^(deathCount-1)
         private long CalcDeathPenaltyThisDeath(int deathCount)
         {
             if (deathCount <= 0) return 0;
-
-            if (deathCount >= 63) return long.MaxValue;
-
-            long multiplier = 1L << (deathCount - 1);
-            return multiplier > long.MaxValue / DeathPenaltyBase
-                ? long.MaxValue
-                : multiplier * DeathPenaltyBase;
-        }
-
-        // Gesamtstrafe bis deathCount: 100 * (2^deathCount - 1)
-        private long CalcDeathPenaltyTotal(int deathCount)
-        {
-            if (deathCount <= 0) return 0;
-
-            if (deathCount >= 63) return long.MaxValue;
-
-            long multiplier = (1L << deathCount) - 1L;
-            return multiplier > long.MaxValue / DeathPenaltyBase
-                ? long.MaxValue
-                : multiplier * DeathPenaltyBase;
+            return (long)DeathPenaltyBase << Math.Min(3,deathCount-1);
         }
 
         private static int DistanceScore(float meters) => (int)(meters * 10f);
 
         private void RecomputeScoreNow()
         {
-            long deathPenaltyTotal = CalcDeathPenaltyTotal(deaths);
-
             long raw =
                 (long)DistanceScore(CurrentRunMeters())
                 + (long)coinsCollected * (CoinBaseScore + CoinExtraScore)
                 + (long)checkpointsReached * 500
                 + (long)_bonusScore
-                - deathPenaltyTotal;
+                - _deathPenaltyApplied;
 
-            // Score darf negativ werden -> KEIN clamp auf 0
             if (raw > int.MaxValue) score = int.MaxValue;
-            else if (raw < int.MinValue) score = int.MinValue;
+            else if (raw < 0) score = 0;
             else score = (int)raw;
         }
 

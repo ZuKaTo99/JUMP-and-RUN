@@ -68,6 +68,7 @@ namespace JUMP_and_RUN
             _coinsPickedUpThisRun = 0;
             score = 0;
             deaths = 0;
+            _deathPenaltyApplied = 0;
 
             _bonusScore = 0;
             _coinCombo = 0;
@@ -630,7 +631,10 @@ namespace JUMP_and_RUN
         private void HandleDeath()
         {
             GameAudio.Play(GameSound.Death);
+            RecomputeScoreNow();
             deaths++;
+            _deathPenaltyApplied += Math.Min((long)Math.Max(0,score),CalcDeathPenaltyThisDeath(deaths));
+            RecomputeScoreNow();
             PlayerStatsStore.AddDeaths(AppSettings.PlayerName, 1);
             pendingGameOver = false;
 
@@ -823,7 +827,7 @@ namespace JUMP_and_RUN
                 Score = score,
                 Coins = coinsCollected,
                 Deaths = deaths,
-                DeathPenaltyTotal = CalcDeathPenaltyTotal(deaths),
+                DeathPenaltyTotal = _deathPenaltyApplied,
                 BestCombo = _bestCoinCombo,
                 Checkpoints = checkpointsReached,
                 EventsSurvived = _eventsSurvivedThisRun,

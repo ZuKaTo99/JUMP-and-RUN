@@ -14,6 +14,7 @@ namespace JUMP_and_RUN
             AppSettings.Load();
             Application.ApplicationExit += (_, __) =>
             {
+                AchievementStore.Flush();
                 PlayerStatsStore.Flush();
                 AppSettings.Save();
                 GameAudio.Dispose();

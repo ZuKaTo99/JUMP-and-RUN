@@ -50,6 +50,7 @@ namespace JUMP_and_RUN
             if (!_gameStarted || !_gameHasFocus || _pauseMenuOpen || IsDisposed || Disposing)
                 return;
 
+            GameWarmup.Prepare();
             GameAudio.Prepare();
             PrepareBackgroundForRun();
             if (!_timerResolutionActive) _timerResolutionActive = timeBeginPeriod(1) == 0;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace JUMP_and_RUN
 {
@@ -283,9 +284,6 @@ namespace JUMP_and_RUN
                 "JUMP_and_RUN"
             );
 
-            if (!System.IO.Directory.Exists(dir))
-                System.IO.Directory.CreateDirectory(dir);
-
             return dir;
         }
 
@@ -372,15 +370,18 @@ namespace JUMP_and_RUN
                 _state = new Dictionary<AchievementId, bool>();
                 foreach (var a in Catalog) _state[a.Id] = false;
 
-                EnsureMigrated(key);
-
                 string path = PlayerPath(key);
 
                 try
                 {
-                    if (!System.IO.File.Exists(path)) return;
-
-                    foreach (var line in System.IO.File.ReadAllLines(path))
+                    string[] lines;
+                    if (!_snapshots.TryGetValue(path,out lines))
+                    {
+                        EnsureMigrated(key);
+                        if (!System.IO.File.Exists(path)) return;
+                        lines=System.IO.File.ReadAllLines(path);
+                    }
+                    foreach (var line in lines)
                     {
                         string s = (line ?? "").Trim();
                         if (s.Length == 0 || s.StartsWith("#")) continue;
@@ -404,6 +405,60 @@ namespace JUMP_and_RUN
         }
 
 
+        private static readonly Dictionary<string,string[]> _snapshots = new Dictionary<string,string[]>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string,string[]> _pendingWrites = new Dictionary<string,string[]>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> _failedWrites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static bool _writerRunning;
+        internal static Action<string,string[]> WriteOverride { get; set; }
+
+        private static void StartWriter_NoLock()
+        {
+            if (_writerRunning || _pendingWrites.Count==0) return;
+            _writerRunning=true;
+            ThreadPool.QueueUserWorkItem(_=>WritePending());
+        }
+
+        private static void WritePending()
+        {
+            while (true)
+            {
+                KeyValuePair<string,string[]> entry;
+                lock (_lock)
+                {
+                    if (_pendingWrites.Count==0)
+                    {
+                        _writerRunning=false; Monitor.PulseAll(_lock); return;
+                    }
+                    entry=_pendingWrites.First(); _pendingWrites.Remove(entry.Key);
+                }
+                bool saved=false;
+                try
+                {
+                    var writer=WriteOverride;
+                    if (writer!=null) writer(entry.Key,entry.Value);
+                    else PlayerProfiles.WriteAllLines(entry.Key,entry.Value);
+                    saved=true;
+                }
+                catch { /* Beim nächsten Flush erneut versuchen; Zustand bleibt im Speicher. */ }
+                lock (_lock)
+                {
+                    if (saved) _failedWrites.Remove(entry.Key);
+                    else _failedWrites.Add(entry.Key);
+                }
+            }
+        }
+
+        internal static bool Flush()
+        {
+            lock (_lock)
+            {
+                foreach (string path in _failedWrites) _pendingWrites[path]=_snapshots[path];
+                _failedWrites.Clear(); StartWriter_NoLock();
+                while (_writerRunning) Monitor.Wait(_lock);
+                return _failedWrites.Count==0;
+            }
+        }
+
         private static void Save()
         {
             lock (_lock)
@@ -422,7 +477,10 @@ namespace JUMP_and_RUN
                         lines.Add(a.Id + "=" + (unlocked ? "1" : "0"));
                     }
 
-                    PlayerProfiles.WriteAllLines(PlayerPath(_loadedForKey ?? ActivePlayerKey()), lines);
+                    string path=PlayerPath(_loadedForKey ?? ActivePlayerKey());
+                    var snapshot=lines.ToArray();
+                    _snapshots[path]=snapshot; _pendingWrites[path]=snapshot;
+                    StartWriter_NoLock();
                 }
                 catch
                 {

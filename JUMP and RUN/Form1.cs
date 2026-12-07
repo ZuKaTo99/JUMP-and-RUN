@@ -14,6 +14,7 @@ namespace JUMP_and_RUN
 
         internal Form1(int? levelSeed)
         {
+            _timer = new FrameTimer(this);
             _rng = levelSeed.HasValue ? new Random(levelSeed.Value) : new Random();
             InitializeComponent();
 
@@ -37,6 +38,7 @@ namespace JUMP_and_RUN
                 RecordRunIfMeaningful();
 
                 // letzte Writes sauber flushen (Stats/Coins/etc.)
+                try { AchievementStore.Flush(); } catch { }
                 try { PlayerStatsStore.Flush(); } catch { }
                 try { AppSettings.Save(); } catch { }
 
@@ -60,7 +62,7 @@ namespace JUMP_and_RUN
 
             Resize += Form1_Resize;
 
-            _timer.Interval = 8;
+            _timer.Interval = 1000.0 / 60.0;
             _timer.Tick += Timer_Tick;
             
 

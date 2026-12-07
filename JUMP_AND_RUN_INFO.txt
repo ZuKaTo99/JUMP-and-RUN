@@ -57,6 +57,40 @@ Bedienung
 - F11: Vollbild
 - Hardcore Modus: Auto-Run-Variante des Spiels
 
+Faire Todesstrafe und lesbare Stampfer vom 07.12.2026
+- Todesstrafe pro Run: erster Tod bis 100 Punkte, zweiter bis 200, dritter bis 400,
+  ab dem vierten Tod höchstens 800 Punkte pro Tod.
+- Tatsächlich wird höchstens der vorhandene Score abgezogen. Score bleibt bei
+  mindestens 0; neue Belohnungen zählen sofort und tilgen keine unsichtbaren Schulden.
+- HUD und Run-Zusammenfassung verwenden die tatsächlich abgezogenen Punkte.
+  Neuer Run setzt die Strafen zurück; Bank-Coins und gespeicherte Highscores bleiben.
+- Stampfer zeigen Wartefortschritt, gelbe Vorwarnung und die Aufschlagzone ohne Text.
+  Mechanischer Kopf, Kolben und Warnstreifen ersetzen die einfache graue Darstellung.
+  Bewegungsphasen und Kollisionsregeln bleiben gleich.
+- Teststeuerung nutzt passendere Dash-Zeitpunkte und verschiedene reguläre Anflüge.
+  24/24 Diagnosen erreichen 600m; bis 900m erreichen 22/24 das Ziel. Seed 3 bleibt
+  in beiden Modi am Stampfer-Anflug um 726m zur Untersuchung offen.
+
+Performance-Korrektur für Sprung/Dash im Vollbild
+- Sichtbare Vollbildmessungen ergänzen die bisherigen Offscreen-Zeichentests.
+- Genauer Frame-Taktgeber mit Ziel 60 Bilder/s ersetzt den ungleichmäßigen
+  WinForms-Timer. Spiel und Zeichnen bleiben im UI-Thread; keine Callback-Rückstände.
+- Feste 180Hz-Physik und Interpolation bleiben erhalten. Pause/Fokus/Schließen
+  stoppen den Taktgeber beziehungsweise entwerten bereits wartende Aufrufe.
+- Neue Erfolge werden beim Freischalten nicht mehr synchron auf die Festplatte
+  geschrieben. Ein serieller Worker schreibt die jeweils neueste Profilaufnahme;
+  beim Schließen werden ausstehende Daten fertig geschrieben.
+- Eigene Spielmethoden werden vor Laufbeginn kompiliert, damit seltene Sprung-
+  und Dash-Zweige beim ersten Einsatz weniger Vorbereitungsarbeit verursachen.
+- Keine zusätzlichen Texte oder Diagnoseanzeigen im normalen Spiel.
+- Tests/ActionPerformanceTests.cs enthält Aktions-, Sound- und native Frame-Messung
+  sowie Prüfungen für Taktgeber-Lebensdauer und blockierte Erfolgsschreibzugriffe.
+- Im kurzen Vollbildvergleich vom 04.12. nach den ersten 500ms: größter gemessener
+  Tick-Abstand 31,44 auf 18,67ms, größte Eingabezeit 17,15 auf 4,41ms reduziert.
+  Keine garantierten Monitor-FPS; ein längerer prozeduraler Vollbildlauf bleibt offen.
+- Am 07.12. nach Neustart erneut geprüft: Debug/Release-Gameplaytests und die
+  17 zusätzlichen Laufzeitprüfungen bestanden; normale Spielversionen erfolgreich gebaut.
+
 Aktueller Stand
 Das Spiel enthält aktuell:
 - Spielerbewegung mit Sprung, Dash und Air-Dash
@@ -195,7 +229,14 @@ Bestehende Fixes aus V5.6.1 bis V5.6.4
 - Aktive PowerUps werden nicht mehr oben links in der Statistikbox versteckt, sondern unten links bei der Dash-Anzeige angezeigt.
 
 Prüfungen im aktuellen Arbeitsstand
-- Letzter Prüflauf: 04.12.2026, Debug und Release erfolgreich gebaut; --gameplay bestanden.
+- Letzte Gameplay-Prüfung: 07.12.2026, Debug 181837 / Release 182648 Assertions bestanden.
+- Vollständige Release-Prüfung anschließend: 182809 Assertions bestanden, einschließlich
+  Shop, Menüs und Vollbildwechseln auf drei Monitoren. Normale Debug/Release neu gebaut.
+- Enthalten: sieben echte Checkpoint-Tode mit begrenzten Abzügen, Score 0,
+  sofortigen neuen Belohnungen, unveränderter Coin-Bank und neuem Run.
+- Fünf Stampfer-Zeichenphasen visuell geprüft; Geometrie und Zustand unverändert.
+- Sechs sichtbare Stampfer im verborgenen Full-HD-Puffer: mittlere Zeichenzeit
+  4,67ms gegenüber 4,50ms ohne Stampfer. Kein Nachweis der Monitor-Bildrate.
 - Release: 15509 Streckenverbindungen aus 48 Zufallsfolgen, 768 Hindernis-Durchläufe und 300000 Physikschritte bestanden.
 - Schwierigkeitsschritte, Render-Interpolation und Aufholen eines 80ms-Hängers geprüft.
 - 20 Bonusstrecken und 12 echte Doppelsprung-Einstiege mit Wind/Tempo/Modi geprüft.

@@ -245,14 +245,7 @@ private void DrawGround(Graphics g)
 
             // Stompers
             for (int i = 0; i < _stompers.Count; i++)
-            {
-                var s = _stompers[i];
-                float x = s.Rect.X - RenderCameraX;
-
-                e.Graphics.FillRectangle(Brushes.DarkGray, x, s.Rect.Y, s.Rect.Width, s.Rect.Height);
-                e.Graphics.DrawRectangle(Pens.Black, x, s.Rect.Y, s.Rect.Width, s.Rect.Height);
-                e.Graphics.FillRectangle(Brushes.Red, x, s.Rect.Y + s.Rect.Height * 0.35f, s.Rect.Width, 6f);
-            }
+                DrawStomper(e.Graphics,_stompers[i]);
 
             // Coins
             for (int i = 0; i < _coins.Count; i++)
@@ -342,6 +335,46 @@ private void DrawGround(Graphics g)
             }
         }
 
+        private void DrawStomper(Graphics g,Stomper stomper)
+        {
+            RectangleF body=stomper.Rect;
+            float x=body.Left-RenderCameraX;
+            if(x+body.Width<0 || x>ClientSize.Width) return;
+            bool raised=stomper.State==StomperState.UpWait;
+            float progress=Clamp(stomper.Timer/Math.Max(0.001f,stomper.UpWait),0f,1f);
+            bool warning=raised && stomper.UpWait-stomper.Timer<=Math.Min(0.24f,stomper.UpWait*0.4f);
+            Brush lamp=raised ? warning ? Brushes.Gold : Brushes.Cyan : Brushes.OrangeRed;
+            float top=stomper.UpRect.Top;
+            // Feste Aufnahme und Kolben zeigen den tatsächlichen Bewegungsweg.
+            g.FillRectangle(Brushes.SlateGray,x-3,top-10,body.Width+6,7);
+            g.DrawRectangle(Pens.Black,x-3,top-10,body.Width+6,7);
+            g.DrawLine(Pens.DimGray,x+8,top-3,x+8,body.Top);
+            g.DrawLine(Pens.DimGray,x+body.Width-8,top-3,x+body.Width-8,body.Top);
+            g.FillRectangle(Brushes.DarkSlateGray,x,body.Top,body.Width,body.Height);
+            g.FillRectangle(Brushes.SlateGray,x+3,body.Top+3,body.Width-6,body.Height-10);
+            g.DrawRectangle(Pens.Black,x,body.Top,body.Width,body.Height);
+            g.FillRectangle(lamp,x+5,body.Top+8,body.Width-10,5);
+            // Der Balken füllt sich bis zum nächsten Fall; kein Blinken oder Hinweistext.
+            g.FillRectangle(Brushes.Black,x+5,body.Top+17,body.Width-10,4);
+            if(raised) g.FillRectangle(lamp,x+5,body.Top+17,(body.Width-10)*progress,4);
+            g.FillRectangle(Brushes.Black,x+2,body.Bottom-7,body.Width-4,5);
+            for(float stripe=x+3;stripe<x+body.Width-4;stripe+=10)
+                g.FillRectangle(Brushes.Goldenrod,stripe,body.Bottom-7,5,5);
+            if(warning || !raised)
+            {
+                float landing=stomper.DownRect.Bottom-3;
+                g.DrawLine(warning?Pens.Goldenrod:Pens.OrangeRed,x,landing,x+body.Width,landing);
+                for(int i=0;i<3;i++)
+                {
+                    float cx=x+6+i*(body.Width-12)/2;
+                    _tri3[0]=new PointF(cx-3,landing-8);
+                    _tri3[1]=new PointF(cx+3,landing-8);
+                    _tri3[2]=new PointF(cx,landing-4);
+                    g.FillPolygon(lamp,_tri3);
+                }
+            }
+        }
+
         private void DrawMainHud(Graphics g)
         {
             float meters = CurrentRunMeters();
@@ -364,7 +397,7 @@ private void DrawGround(Graphics g)
                 lines.Add(($"Score: {score}   Coins: {coinsCollected} (+{CoinExtraScore})   Tode: {deaths}", Brushes.Yellow));
                 lines.Add(("Bank-Coins: " + AppSettings.TotalCoins, Brushes.Silver));
                 lines.Add(("Events geschafft: " + _eventsSurvivedThisRun, Brushes.Cyan));
-                lines.Add(($"Tod-Strafe gesamt: -{CalcDeathPenaltyTotal(deaths)} | Nächster Tod: -{CalcDeathPenaltyThisDeath(deaths + 1)}", _neonRedBrush));
+                lines.Add(($"Tod-Strafe gesamt: -{_deathPenaltyApplied} | Nächster Tod: -{Math.Min((long)score,CalcDeathPenaltyThisDeath(deaths + 1))}", _neonRedBrush));
                 lines.Add(("BESTENLISTE (Top 3):", Brushes.Orange));
 
                 int show = Math.Min(3, _bestRuns.Count);

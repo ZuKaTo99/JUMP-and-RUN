@@ -50,6 +50,13 @@ internal static partial class RegressionTests
         RectangleF actor=(RectangleF)Call(game,"PlayerRect");
         var surfaces=LiveSurfaces(game);
         bool grounded=(bool)Get(game,"onGround");
+        if(variant>=2 && grounded && cutAt==float.MaxValue
+            && Math.Abs(actor.Left-(float)Get(game,"spawnX"))<5f && (float)Get(game,"_dashCooldown")<=0)
+        {
+            // Eine weitere reguläre Eingabefolge verändert die Ankunftsphase
+            // nach dem Checkpoint, ohne Figur oder Hindernisse zu versetzen.
+            Press(game,Keys.LShiftKey); Release(game,Keys.LShiftKey); action="opening-dash";
+        }
         // Kurz vor der Landung ist die Figur schon nahe an der Oberfläche, aber noch in der Luft.
         // Diesen Moment nicht als Stand auf der Plattform und Anlass zum Doppelsprung werten.
         var current=grounded ? surfaces.Where(p=>Math.Abs(actor.Bottom-p.Rect.Top)<2 && actor.Right>p.Rect.Left && actor.Left<p.Rect.Right).OrderBy(p=>p.Rect.Top).FirstOrDefault() : null;
@@ -58,6 +65,10 @@ internal static partial class RegressionTests
         var choices=current!=null && current.Upper ? surfaces : surfaces.Where(p=>!p.Upper).ToList();
         var next=current==null ? choices.FirstOrDefault(p=>p.Rect.Right>actor.Right) : choices.FirstOrDefault(p=>p.Rect.Left>current.Rect.Left+10);
         float vx=Math.Max(30,Math.Abs((float)Get(game,"velX")+(float)Get(game,"_windVel")));
+        if(variant==3 && grounded && current!=null && current.Brown==null
+            && current.Rect.Right-actor.Right>100f && (float)Get(game,"_dashCooldown")<=0
+            && !NearThreat(game,actor,320f).HasValue)
+        {Press(game,Keys.LShiftKey);Release(game,Keys.LShiftKey);action="clear-runway-dash";}
         if (grounded)
         {
             Release(game,Keys.Space);
@@ -72,15 +83,41 @@ internal static partial class RegressionTests
                 cutAt=threat.HasValue ? threat.Value.Right+6-(variant==1?actor.Width:0) : next!=null ? next.Rect.Left-28 : actor.Left+100;
                 targetTop=threat.HasValue && current!=null ? current.Rect.Top : next!=null ? next.Rect.Top : actor.Bottom;
                 bool stomp=threat.HasValue && List(game,"_stompers").Cast<object>().Any(s=>(RectangleF)Get(s,"DownRect")==threat.Value);
-                if (stomp && (float)Get(game,"_dashCooldown")<=0)
-                { Press(game,Keys.LShiftKey); Release(game,Keys.LShiftKey); }
+                if (stomp && variant==0) Press(game,Keys.Space);
+                else if (stomp && (float)Get(game,"_dashCooldown")<=0)
+                {
+                    // Der Dash muss den gesamten Stampfer passieren können.
+                    // Ein Start bei der allgemeinen Hindernis-Vorschau war dafür zu früh.
+                    float dashLead=variant==1 ? 50f : 75f;
+                    if(actor.Left>=threat.Value.Left-dashLead)
+                    {Press(game,Keys.LShiftKey);Release(game,Keys.LShiftKey);action="stomper-dash lead="+dashLead;}
+                    else action="";
+                }
                 else if (!stomp) Press(game,Keys.Space);
             }
         }
         else
         {
-            if (actor.Left>=cutAt && actor.Bottom<targetTop-6) Release(game,Keys.Space);
-            if (next!=null && actor.Bottom>next.Rect.Top+12 && (float)Get(game,"velY")>80 && (int)Get(game,"airJumpsLeft")>0)
+            if (variant<2 && actor.Left>=cutAt && actor.Bottom<targetTop-6) Release(game,Keys.Space);
+            // Auch nach einem Lückensprung bleibt der reguläre Air-Dash verfügbar.
+            // Nur im Stand zu reagieren ließ den Testspieler hier blind weiterfallen.
+            float dashLead=variant==1 ? 50f : 75f;
+            bool airDash=variant>0 && (float)Get(game,"_dashCooldown")<=0
+                && List(game,"_stompers").Cast<object>().Any(s=>
+                {
+                    var r=(RectangleF)Get(s,"DownRect");
+                    return r.Right>actor.Left && r.Left>=actor.Left && r.Left<=actor.Left+dashLead;
+                });
+            var incomingStomper=variant>=4 ? List(game,"_stompers").Cast<object>()
+                .FirstOrDefault(s=>{var r=(RectangleF)Get(s,"DownRect");return r.Left>actor.Left && r.Left<actor.Left+240;}) : null;
+            if(airDash)
+            {Press(game,Keys.LShiftKey);Release(game,Keys.LShiftKey);action="stomper-airdash lead="+dashLead;}
+            else if(incomingStomper!=null && (int)Get(game,"airJumpsLeft")>0 && (float)Get(game,"velY")>=-95f)
+            {
+                Release(game,Keys.Space);Press(game,Keys.Space);action="stomper-approach-airjump";
+                cutAt=((RectangleF)Get(incomingStomper,"DownRect")).Right+50;
+            }
+            else if (next!=null && actor.Bottom>next.Rect.Top+12 && (float)Get(game,"velY")>80 && (int)Get(game,"airJumpsLeft")>0)
             {
                 action="airjump to="+next.Rect;
                 Release(game,Keys.Space); Press(game,Keys.Space); cutAt=next.Rect.Left-28; targetTop=next.Rect.Top;
@@ -194,7 +231,8 @@ internal static partial class RegressionTests
     }
     static void TestContinuousPlaythrough(string output)
     {
-        var summary=new List<string>{"seed,hardcore,reached_goal,best_meters,deaths,frames,events,checkpoints,stop_reason"};
+        const float goalMeters=900f;
+        var summary=new List<string>{"seed,hardcore,reached_goal,best_meters,deaths,frames,events,checkpoints,stop_reason,goal_meters"};
         foreach(int seed in new[]{0,1,2,3,4,5,6,7,17,42,607,1234})
         foreach(bool hardcore in new[]{false,true})
         using(var game=Seeded(seed))
@@ -207,7 +245,7 @@ internal static partial class RegressionTests
             var trace=new List<string>{"frame,meters,x,y,vx,vy,ground,coins,cp,deaths,event,cut_at,target_top,action"};
             for(;frames<60000;frames++)
             {
-                string action=PlaythroughFrame(game,ref cutAt,ref targetTop,deaths%3);
+                string action=PlaythroughFrame(game,ref cutAt,ref targetTop,deaths%5);
                 float meters=(float)Call(game,"CurrentRunMeters"),x=(float)Get(game,"playerX"); int d=(int)Get(game,"deaths");
                 if (d>previousDeaths || meters<lastMeters-5)
                 {
@@ -228,7 +266,7 @@ internal static partial class RegressionTests
                 if(frames%30==0 || deaths==0 || action.Length>0) trace.Add(frames+","+meters.ToString(CultureInfo.InvariantCulture)+","+x.ToString(CultureInfo.InvariantCulture)+","+((float)Get(game,"playerY")).ToString(CultureInfo.InvariantCulture)+","+((float)Get(game,"velX")).ToString(CultureInfo.InvariantCulture)+","+((float)Get(game,"velY")).ToString(CultureInfo.InvariantCulture)+","+Get(game,"onGround")+","+Get(game,"coinsCollected")+","+Get(game,"checkpointsReached")+","+deaths+","+Get(game,"_activeEvent")+","+cutAt.ToString(CultureInfo.InvariantCulture)+","+targetTop.ToString(CultureInfo.InvariantCulture)+","+action);
                 int mark=(int)(meters/100);
                 if(mark>lastCapture){lastCapture=mark;RenderPlaythrough(game,Path.Combine(output,"run-"+tag+"-"+mark+"00m.png"));}
-                if(meters>=600){reached=true;break;}
+                if(meters>=goalMeters){reached=true;break;}
                 if(deaths>=15)break;
             }
             File.WriteAllLines(Path.Combine(output,"run-"+tag+".csv"),trace);
@@ -237,7 +275,7 @@ internal static partial class RegressionTests
             foreach(string list in WorldLists) foreach(object item in List(game,list))
                 finalGeometry.Add(list+" "+(item is RectangleF ? item.ToString() : string.Join(" ",item.GetType().GetFields(Flags).Where(f=>!f.IsStatic).Select(f=>f.Name+"="+f.GetValue(item)))));
             File.WriteAllLines(Path.Combine(output,"run-"+tag+"-final-geometry.txt"),finalGeometry);
-            summary.Add(seed+","+hardcore+","+reached+","+best.ToString(CultureInfo.InvariantCulture)+","+deaths+","+frames+","+Get(game,"_eventsSurvivedThisRun")+","+Get(game,"checkpointsReached")+","+(reached?"goal":deaths>=15?"death_limit":"frame_budget"));
+            summary.Add(seed+","+hardcore+","+reached+","+best.ToString(CultureInfo.InvariantCulture)+","+deaths+","+frames+","+Get(game,"_eventsSurvivedThisRun")+","+Get(game,"checkpointsReached")+","+(reached?"goal":deaths>=15?"death_limit":"frame_budget")+","+goalMeters.ToString(CultureInfo.InvariantCulture));
             Console.WriteLine("Playthrough seed="+seed+" hardcore="+hardcore+" goal="+reached+" best="+best.ToString("0.0")+"m deaths="+deaths);
         }
         AppSettings.AutoRun=false;

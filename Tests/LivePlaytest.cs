@@ -28,7 +28,7 @@ internal static class LivePlaytest
         var pulse = new Timer {Interval = 10}; var watch = new Stopwatch(); int duration = 0; bool frozen = true;
         Action resume = () => { frozen = false; Invoke(game, "ResumeGameLoop"); };
         Action release = () => { pulse.Stop(); Up(game, Keys.D); Up(game, Keys.A); Up(game, Keys.Space); Up(game, Keys.LShiftKey); if (step.Checked) { frozen = true; Invoke(game, "PauseGameLoop"); } };
-        EnforcePause[game] = () => { if (frozen && ((Timer)Read(game,"_timer")).Enabled) Invoke(game,"PauseGameLoop"); };
+        EnforcePause[game] = () => { if (frozen && (bool)Read(game,"_timer").GetType().GetProperty("Enabled",Flags).GetValue(Read(game,"_timer"),null)) Invoke(game,"PauseGameLoop"); };
         Invoke(game,"PauseGameLoop");
         Action<int, bool, bool> move = (milliseconds, jump, left) =>
         {

@@ -1,11 +1,82 @@
-Arbeitsstand – 04.12.2026
+Arbeitsstand – 07.12.2026
+
+Aktuelle Etappe: Grundlage für eine veröffentlichbare Spielversion
+- Nutzer hat die schrittweise Fertigstellung beauftragt. Zuerst Stabilität und
+  faire, verständliche Spielregeln; danach ein vollständig ausgearbeiteter
+  erster 300m-Abschnitt und anschließend die weiteren Umgebungen.
+- Neue verbindliche Todesstrafe: 100/200/400/800 Punkte, danach höchstens 800.
+  Pro Tod nur vorhandene Punkte abziehen; kein negativer Score und keine
+  unsichtbaren Schulden, die spätere Belohnungen verbrauchen.
+- Implementiert: tatsächliche Abzüge pro Run getrennt erfassen. HUD und
+  Zusammenfassung zeigen tatsächliche Verluste, ein neuer Run setzt sie zurück.
+  Bank-Coins und alte Highscore-Einträge bleiben erhalten.
+- Sieben echte Checkpoint-Tode, unmittelbare neue Belohnungen und Run-Neustart
+  geprüft. Aktuelle --gameplay-Ergebnisse: Debug 181837, Release 182648 Assertions.
+- Vollständige Release-Suite anschließend bestanden: 182809 Assertions inklusive
+  Shop/Menüs und unsichtbaren Vollbildwechseln auf drei Monitoren. Normale Debug-
+  und Release-Spielversionen nach diesen Änderungen erfolgreich neu gebaut.
+- Stampfer haben nun eine mechanische Darstellung mit Kolben, Warnstreifen,
+  Fortschrittsbalken sowie ruhiger gelber Vorwarnung und markierter Aufschlagzone.
+  Keine neuen Hinweistexte, keine Änderung an Kollision, Tempo oder Phasendauer.
+- Fünf Zeichenphasen als PNG geprüft; Rendering verändert keine Hinderniszustände.
+- Verborgener Full-HD-Windows-Puffer: ohne Stampfer 4,50ms mittlere Zeichenzeit,
+  mit sechs sichtbaren 4,67ms, zusätzlich 300 unsichtbaren 4,69ms (p95 5,20ms).
+  180 ausgewertete Bilder je Szene; keine Messung der Monitor-Bildrate.
+- Diagnose-Steuerung verbessert: passender Dash-Start, Air-Dash und unterschiedliche
+  Anflüge nach echten Respawns. Die acht früheren Abbrüche bis 600m konnten alle
+  mit regulären Eingaben überwunden werden; 24/24 erreichen nun 600m (Routes-6).
+- Auf 900m erweitert: 22/24 erreichen das Ziel (Routes-900-2). Seed 3 bricht in
+  beiden Modi nach 15 Toden bei etwa 726/727m ab, am Stampfer nach einem Pfeiler.
+  Air-Dash allein löst diese Diagnose nicht. Ankunftsphase und Sprungfolge weiter
+  untersuchen; weder unpassierbares Level noch reine Controller-Ursache bewiesen.
+- Kein neuer sichtbarer Fenstertest in dieser Etappe. Längerer Vollbildtest bleibt
+  nötig; automatische Durchläufe und Zeichenmessungen ersetzen das Spielgefühl nicht.
+
+Fortsetzung nach dem Neustart
+- Am 04.12. wurde nach dem letzten kurzen Vollbildvergleich pausiert, während
+  die normalen Spielversionen und der LivePlaytest-Host abschließend gebaut wurden.
+- Stand am 07.12. geprüft: Änderungen und Messdateien sind erhalten. Die
+  Performance-Korrektur ist eingebaut; keine früheren Änderungen zurückgesetzt.
+- Abschlussprüfungen nach dem Neustart bestanden: Debug --gameplay 181794,
+  Release --gameplay 182605 Assertions; --performance-actions 17 Laufzeitprüfungen
+  sowie Aktions-, WinForms-Puffer- und stille native Audiomessungen.
+- Normale Debug- und Release-Spielversionen erneut mit MSBuild geprüft, erfolgreich.
+- Kein neuer sichtbarer Fenstertest am 07.12.; die drei kurzen Vollbildläufe
+  und ihre nachfolgenden Vergleichszahlen stammen vom 04.12.
+- Nächster praktischer Schritt: längerer echter Vollbildlauf und Rückmeldung,
+  ob Sprung und Dash nun flüssig bleiben. Keine vollständige Fehlerfreiheit behaupten.
 
 Aktueller Nutzerauftrag
-Offline-Shop überarbeiten und Levelhintergrund mit passenden Assets aufwerten.
+Das Spiel schrittweise bis zu einer vollständigen, veröffentlichbaren Version bringen.
+Die Vollbild-Performance weiter im echten Spiel absichern, vor allem Sprung/Dash.
+Die vorherigen Grafik- und Shop-Arbeiten bleiben enthalten.
 Keine zusätzlichen Tutorialtexte im Run, insbesondere kein BONUS / 2x SPACE.
 Ergänzung: Umgebungswechsel alle 300m im Asset-Konzept berücksichtigen.
 Farbvarianten einer einzigen Stadt sind dafür nur ein Zwischenstand.
 Speicherverbesserungen bleiben zurückgestellt.
+
+Aktuelle Performance-Korrektur
+- Native Vollbildmessung bei 1920x1080 mit regulären Sprung-/Dash-Eingaben ergänzt.
+  Die früheren reinen Bitmap-Tests und stummgeschalteten Gameplaytests deckten
+  diesen Pfad nicht ab. Native SoundPlayer-Probe mit Null-Amplitude ergänzt.
+- SoundPlayer.Play blockierte in den Messungen nicht auffällig (nach Erstaufruf
+  ungefähr 0,06-0,18ms); daraus keinen Nachweis eines allgemeinen Tonfehlers ableiten.
+- Beim bisherigen WinForms-Timer gab es im sichtbaren Lauf einzelne Abstände
+  von rund 31ms statt rund 16ms. FrameTimer verwendet einen schlafenden hoch-
+  auflösenden Windows-Waitable-Timer mit Ziel 60 Bilder/s und UI-Marshalling.
+- Spielzustand und Zeichnen bleiben im UI-Thread. Maximal ein wartender Callback;
+  Pausen und Neustarts entwerten alte Callbacks, Dispose beendet den Taktgeber.
+  Die Physik bleibt bei festen 180Hz mit Interpolation und realer verstrichener Zeit.
+- Erster Dash hatte im nativen Test rund 17ms Eingabearbeit. AchievementStore
+  schrieb neue Erfolge synchron. Diese gezielte Blockade ist ausgelagert:
+  pro Profil neueste Momentaufnahme, ein serieller Worker, kein Datei-I/O im
+  Unlock-Pfad. Profile bleiben getrennt; Fehler werden beim Flush erneut versucht.
+- Beim Schließen von Spiel/App werden ausstehende Erfolge fertig geschrieben.
+  Keine allgemeine Speicherüberarbeitung, keine neuen Speicherformate.
+- GameWarmup kompiliert eigene Spielmethoden vor Start der Spieluhr; keine
+  künstlichen Physikschritte, Tastendrücke, Coins oder Positionsänderungen.
+- Neue Tests: UI-Thread-Zustellung, begrenzte Warteschlange, Pause/Neustart/Dispose,
+  blockierter Schreibzugriff ohne Gameplayblockade, Profilwechsel und Fehlerretry.
 
 Umgebungen – aktueller Umsetzungsstand
 - Acht eigenständige Umgebungen für die vorhandenen acht Theme-Plätze:
@@ -56,7 +127,7 @@ Bisherige Gameplay-Verbesserungen (weiterhin enthalten)
 - Restzeiten kleiner als ein Physikschritt bleiben im Akkumulator.
 - Aufholen bis zu 30 Schritten statt bisher 12; 80ms-Hänger verlieren keine Zeit.
 - Pause, Respawn, Rebase und Viewportwechsel setzen die Interpolation zurück.
-- Timerintervall 8ms, timeBeginPeriod(1) nur im aktiven, fokussierten Spiel.
+- FrameTimer mit Ziel 60Hz; timeBeginPeriod(1) nur im aktiven, fokussierten Spiel.
   Freigabe mit timeEndPeriod bei Pause und Dispose.
 - Sound-WAVs werden vor dem Lauf geladen, nicht einzeln beim ersten Ereignis.
 - Gradient, Nebelstreifen und Scanlines als Bitmap zwischengespeichert.
@@ -94,8 +165,10 @@ Bisherige Gameplay-Verbesserungen (weiterhin enthalten)
 - Weitere Plattform-/Hindernisgrafiken sind noch nicht ersetzt.
 
 Verifikation
-- Debug --gameplay: 181777 Assertions, bestanden.
-- Release --gameplay: 182588 Assertions, bestanden.
+- Debug --gameplay: 181794 Assertions, nach Neustart erneut bestanden.
+- Release --gameplay: 182605 Assertions, bestanden (inklusive neuer Laufzeitprüfungen).
+- --performance-actions: 17 Laufzeitprüfungen nach Neustart bestanden; Messungen
+  umfassen Bewegung, Sprung/Doppelsprung, Dash, Bitmap und nativen WinForms-Puffer.
 - --shop: je 13278 Assertions in Debug und Release bestanden; Käufe, Ausrüsten,
   keine doppelten Abbuchungen, Filter/Suche, Auswahlwechsel, fehlende Coins,
   drei Fenstergrößen und erneutes Laden des isolierten Testprofils.
@@ -129,20 +202,59 @@ Einmalige Cache-Vorbereitung außerhalb der Spieluhr: ungefähr 255ms bei 900x50
 zuzüglich Originalgrafiken und kleiner Übergangspuffer. Die Puffer wachsen
 nicht mit der Laufstrecke; bei Größenwechsel werden alte Ebenen freigegeben.
 Das sind CPU-Zeichenzeiten auf Bitmap, keine gemessenen Monitor-/DWM-FPS.
-Es fand heute kein verlässlicher längerer sichtbarer Fenstertest statt.
+Zusätzlich drei sichtbare, jeweils achtsekündige Vollbildmessungen am 04.12.
+auf flacher Teststrecke mit regulären Sprung-/Dash-Eingaben und leisen Sounds:
+                         vorher       aktueller Stand
+Tick-Abstand Mittel      15,82ms      16,67ms (neues Ziel: 60Hz)
+Tick-Abstand p95         16,20ms      17,08ms
+Tick-Abstand Maximum     31,44ms      18,67ms
+Eingabezeit Maximum      17,15ms       4,41ms
+Paint-Zeit Mittel         5,17ms       5,06ms
+Vergleich jeweils nach den ersten 500ms. Der Testhost startet seine Messuhr vor
+der Laufvorbereitung: der erste gemessene Abstand enthält deshalb Vorbereitungszeit.
+Auch im letzten Test gab es im ersten Update noch rund 18,5ms Arbeit. Warmup ist
+keine Garantie für einen völlig hängerfreien Kaltstart oder Monitor-Present-Takt.
+Der kurze flache Test deckt keine komplette prozedurale Strecke ab.
+Nach Neustart am 07.12. erneute unsichtbare Full-HD-Puffermessung: mittlere
+Gesamtarbeit 4,83ms, p95 5,30ms; weiterhin keine Bildschirm-Bildratenmessung.
+Ein längerer sichtbarer Lauf steht weiterhin aus.
 Keine vollständige Ruckel- oder Fehlerfreiheit behaupten.
 
 Längere Diagnoseläufe
-- Aktuelle Release-Hauptstrecke: 16/24 Läufe erreichen 600m.
-- Offen: Seed 2 beide Modi (~217m), Seed 3 Normal (~529m), Seed 4 Hardcore
+- Historischer Stand vor der Controller-Korrektur: 16/24 erreichten 600m.
+- Damalige Abbrüche: Seed 2 beide Modi (~217m), Seed 3 Normal (~529m), Seed 4 Hardcore
   (~387m), Seed 17 beide Modi (~186/231m), Seed 1234 beide Modi (~476/477m).
 - Jeweils Abbruch nach 15 Versuchen; begrenzter Testspieler, keine Beweise
   für unpassierbare Strecken. Situationen gezielt mit Geometrie/Phasen prüfen.
 - Testspieler folgt auf der Hauptstrecke nicht automatisch den optionalen
   Doppelsprung-Einstiegen. Bonus-Einstiege haben eigene reale Eingabesequenzen.
 - Die alten Diagnosezahlen vom 03.12. gelten für den Stand vor der neuen Balance.
+- Aktuell: 24/24 bis 600m; 22/24 bis 900m. Details und verbleibender Seed 3 oben.
 
 Ergebnisordner
+Tests/TestResults/release-foundation/
+- Gameplay-Debug / Gameplay-Release-1: aktuelle Tests inklusive neuer Punkteregel.
+- Full-Release-1: gesamte Release-Suite, 182809 Assertions bestanden.
+- Performance-Release-1: Kulissen-/Übergangsmessungen, neuer Stampfer-Puffertest,
+  29 Laufzeitprüfungen bestanden; Zeichenzeiten sind rechnerabhängige Diagnosen.
+- Signals-1: fünf Stampferphasen und 768 Hindernis-Durchläufe.
+- Routes-6: 24/24 erfolgreiche 600m-Diagnosen mit echten Checkpoint-Respawns.
+- Routes-900-2: auf 900m erweitert, 22/24 erreicht, Seed 3 beide Modi noch offen.
+- Frühere Routes-Ordner sind Zwischenstände der begrenzten Teststeuerung.
+- build-debug / build-release: isolierte Test-Builds.
+
+Tests/TestResults/action-stalls/
+- Before / Before-Buffered: Aktionsmessungen vor der Korrektur.
+- Native-Before: sichtbarer achtsekündiger Vollbildlauf vor der Korrektur.
+- Native-After: Vergleich nach Taktgeber-/Achievement-Korrektur, vor JIT-Warmup.
+- Native-After-Warm: letzter sichtbarer Vergleich mit JIT-Warmup am 04.12.
+- Native-comparison.csv: zusammengefasste Vergleichswerte, erste 500ms ausgeschlossen.
+- After: Aktions-/Puffermessungen und 16 neue Laufzeitprüfungen vor JIT-Warmup.
+- Gameplay-Release-Warm / Gameplay-Debug-Warm: vollständige aktuelle Gameplaytests.
+- Resume-2026-12-07-Actions / -Release / -Debug: Abschlussprüfungen nach Neustart.
+- build-debug / build-release: isolierte Test-Builds.
+
+Vorherige Umgebungsrunde:
 Tests/TestResults/environments/
 - Scenes-Release-Checked / Scenes-Debug: aktuelle Shop-, Kulissen- und
   Übergangsprüfungen. Im Checked-Ordner sind nur die Renderfixtures für
@@ -169,7 +281,7 @@ Tests/TestResults/2026-12-04/
 - Gameplay-Release-Responsive: damaliger vollständiger Release-Gameplay-Test.
 - Performance-1: Messung vor Hintergrund-Cache und Sprite.
 - Performance-Release-Final: damalige Messung inklusive Sprite, noch ohne Stadt.
-- Playthrough-Responsive-Final: aktuelle 24 längere Release-Diagnoseläufe.
+- Playthrough-Responsive-Final: damalige 24 längere Release-Diagnoseläufe.
 - Weitere nummerierte Ordner enthalten Zwischenstände, teils fehlgeschlagene
   Test- oder Controller-Versionen. Nur die oben genannten finalen auswerten.
 - build-debug und build-release: isolierte Test-Builds.
@@ -181,13 +293,27 @@ JUMP and RUN/bin/Release/JUMP and RUN.exe
 Beide wurden aus dem aktuellen Quellcode gebaut; Bildressource ist eingebettet.
 
 Nächste sinnvolle Schritte
+- Zuerst längeren tatsächlichen Vollbildlauf mit Sprung und Dash prüfen;
+  die Performance-Korrektur hat Vorrang vor den nächsten Grafikarbeiten.
 - Nutzerfeedback zum sichtbaren Laufgefühl, zur ersten 300m-Stufe und zum
   Bonus-Einstieg aufnehmen. Nicht aus Offscreen-Zeiten absolute FPS ableiten.
-- Die acht offenen längeren Diagnosesituationen gezielt untersuchen.
+- Stampfer-Anflug bei Seed 3 um 726m in beiden Modi gezielt weiter untersuchen.
+- Ersten 300m-Abschnitt durchgängig ausarbeiten: klare Gefahren, Vordergrund-Assets,
+  Landung/Tod/Übergänge der Spielfigur und reduzierte, einheitliche HUD-Gestaltung.
 - Fünf weitere eigenständige Umgebungs-Assets ab 900m umsetzen; nächster Abschnitt
   ist die Kristallmine. Fabrik und Ruinen samt Übergängen sind bereits eingebaut.
 - Plattform-/Hindernis-Assets und weitere Animationen aufwerten. Spielfigur
   und Hintergrund haben echte Grafik; Plattformen/Hindernisse sind noch offen.
+
+Weitere Etappen bis zur Veröffentlichung (noch nicht umgesetzt)
+- Verständlicher Laufabschluss, Wiederholen und Checkpoint-Ablauf in beiden Modi.
+- Hauptmenü, Einstellungen, Shop und Ergebnisbildschirm optisch zusammenführen.
+- Musik, abgestimmte Spieleffekte und getrennte Lautstärkeregler.
+- Tastenbelegung, Gamepad und hilfreiche Anzeige-/Bedienoptionen.
+- Preise, Freischaltungen, Missionen und Bonusbelohnungen mit Spieltests abstimmen.
+- Fünf fehlende Umgebungen und vollständige Vordergrundgrafik ergänzen.
+- Sauberes Release-Paket, Test auf frischem Windows, Credits und Asset-Herkunft,
+  Name/Icon/Store-Material sowie externe Tests auf unterschiedlichen Rechnern.
 
 Build
 MSBuild: C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe
@@ -197,4 +323,5 @@ Tests/RegressionTests.csproj mit --shop, --gameplay, --performance oder --playth
 pro Testaufruf frischen Ausgabeordner verwenden. Details in Tests/README.txt.
 
 Keine fremden Änderungen zurücksetzen. Version V5.6.9 und Theme-Wechsel alle
-300m bleiben erhalten. Während dieser Runde keine neuen Speicheränderungen.
+300m bleiben erhalten. Nur die blockierende Erfolgsspeicherung ist in dieser
+Performance-Runde gezielt geändert; weitere Speicherarbeiten bleiben zurückgestellt.

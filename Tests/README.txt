@@ -11,7 +11,9 @@ Im Projektordner in einer Developer PowerShell for Visual Studio:
 Pro Aufruf entsteht ein eigener Ergebnisordner unter Tests\bin\Release\TestResults.
 Der Testprozess verwendet ausschließlich eigene Spielstände.
 Optional: als einziges Argument einen neuen oder leeren Ausgabeordner angeben.
-Exitcode 0 = bestanden, 1 = Testfehler, 2 = unzulässiger Ergebnisordner.
+Exitcode 0 = Prüflauf ausgeführt, 1 = Testfehler, 2 = unzulässiger Ergebnisordner.
+Bei Diagnosen bedeutet 0 keine fehlerfreie Strecke oder garantierte Bildrate;
+result.txt und die jeweilige CSV-Auswertung beachten.
 
 Nur Hindernis-Durchläufe und Phasentimer prüfen:
 
@@ -27,6 +29,9 @@ Ergebnisse:
 - render-times.csv: Zeichenzeiten pro Auflösung/Szene aus --performance,
   Spalten width,height,scene,frames,mean_ms,p95_ms,max_ms; ohne Fensterdarstellung
 - environment-cache.csv: Vorbereitungszeit und Pixelpuffergröße des begrenzten Caches
+- stomper-render-times.csv: Zeichen-/Pufferübergabezeiten mit 0/6 sichtbaren und
+  zusätzlich 300 unsichtbaren Stampfern; verborgener nativer Puffer, keine Monitor-FPS
+- stomper-ready/warning/dropping/down/rising.png: fünf Phasen der Gefahrenanzeige
 - runner-animation-preview.png: acht vorbereitete Animationszustände
 - bonus-entry-/bonus-rail-PNGs: Einstieg und erhöhte Bonusspur
 - shop-*.png: Werkstatt, Gegenstandsvorschau, leere Suche und drei Fenstergrößen
@@ -39,6 +44,10 @@ Prüfbereiche:
 - echte UpdateGame-Durchläufe mit sieben Hindernisarten, vier Zufallsfolgen, zwei
   Geschwindigkeiten, drei Windrichtungen und normalem/Hardcore-Modus
 - Laser-/Stampfer-Zeitübergänge einschließlich Restzeit und verschiedener Schrittgrößen
+- Todesstrafen 100/200/400/800, danach maximal 800 und nur vorhandene Punkte;
+  sieben echte Checkpoint-Tode, keine Minuspunkte/Schulden, neue Belohnungen,
+  tatsächliche Abzüge in der Zusammenfassung und Rücksetzen beim neuen Run
+- Fünf Stampfer-Zeichenphasen ohne Änderung an Zustand oder Geometrie
 - Highscores einzeln löschen
 - Lautstärke, Stummschaltung und erzeugte PCM-Audiodaten
 - Menübeschriftungen und Popup-Kombinationen einschließlich Warteschlange
@@ -104,8 +113,38 @@ Frame-Timing und Zeichenzeiten messen:
 Gemessen wird das Zeichnen auf ein Bitmap bei 900x500 und 1920x1080 nach
 Aufwärmen der Ressourcen, jeweils für Stadt, Fabrik, Ruinen und die Mitte beider
 neuen Übergänge. Zusätzlich werden Vorbereitung und Pixelpuffergröße erfasst.
+Separat wird der neue Stampfer im verborgenen nativen Windows-Puffer mit 0/6
+sichtbaren und zusätzlichen 300 außerhalb des Bilds liegenden Hindernissen gemessen.
+Je Szene werden 200 Bilder gezeichnet, die ersten 20 nicht ausgewertet; die
+Pufferübergabe wird getrennt erfasst. Rechnerabhängige Zeiten sind Diagnosewerte.
 Dies misst keine DWM-/Monitor-FPS oder Eingabelatenz.
 Sichtbares Laufgefühl weiterhin im Spiel prüfen. Audioladen wird ohne Abspielen geprüft.
+
+Zusätzlich Aktionslatenzen und Windows-Puffer prüfen (kein sichtbares Fenster):
+
+  & ".\Tests\bin\Release\RegressionTests.exe" --performance-actions
+
+action-frames.csv enthält Eingabe-, Update-, Zeichen- und Übergabezeiten für
+Bewegung, Sprung/Doppelsprung und Dash bei 900x500 und Full HD. Verglichen werden
+Bitmap und nativer WinForms-Zeichenpuffer eines unsichtbaren Fensterhandles.
+native-audio.csv misst SoundPlayer.Play mit stummen PCM-Daten auf dem echten
+Windows-Audiopfad. Die Messdaten sind Diagnosen, kein Nachweis subjektiver Flüssigkeit.
+Der Modus prüft auch Callback-Begrenzung, UI-Thread, Pause/Dispose und blockierte
+Erfolgsschreibzugriffe einschließlich Profiltrennung und Fehlerwiederholung.
+
+Sichtbaren Vollbildlauf acht Sekunden lang automatisch aufzeichnen:
+
+  & ".\Tests\bin\Release\RegressionTests.exe" --live-performance
+
+Nur starten, wenn der Hauptmonitor kurz frei ist. Der Test zeigt eine eigene
+flache Teststrecke, springt und dasht mit regulären Eingaben und schließt selbst.
+ESC beendet früher. Effekte werden mit Lautstärke 1 im isolierten Testprofil gespielt.
+native-fullscreen.csv enthält Tick-Abstände sowie Eingabe-, Update- und Paint-Zeiten.
+Der Test misst die native Message-Loop, aber keine Monitor-Present-Zeit oder komplette
+prozedurale Strecke. Native Vorher-/Nachhermessungen ohne parallele Builds ausführen.
+Die Testhost-Messuhr startet vor der Laufvorbereitung. Für vergleichbare Laufwerte
+die ersten 500ms getrennt auswerten; der erste Tick-Abstand enthält auch Warmup.
+Die Spieluhr selbst startet nach der Vorbereitung.
 
 Erkundende längere Eingabeläufe aufzeichnen:
 
@@ -114,10 +153,13 @@ Erkundende längere Eingabeläufe aufzeichnen:
 Diese Aufzeichnung verwendet einen einfachen Testspieler ohne Versetzen der Figur.
 Er verfolgt die Hauptstrecke; die anspruchsvolleren optionalen Bonus-Einstiege
 werden durch die eigenen Eingabesequenzen in --gameplay geprüft.
-Sie umfasst zwölf feste Zufallsfolgen in beiden Modi mit einem Ziel von je 600m.
-Erreichte Strecke und Abbruchgrund stehen in playthroughs.csv. Ein Abbruch kann
+Sie umfasst zwölf feste Zufallsfolgen in beiden Modi mit einem Ziel von je 900m.
+Nach echten Checkpoint-Respawns werden bis zu fünf Eingabestrategien verwendet,
+einschließlich unterschiedlich langer Sprünge, Boden-/Air-Dash und Doppelsprung.
+Maximal 15 Tode und 60000 Physikschritte pro Fall; keine Änderungen an der Spielwelt.
+Erreichte Strecke, Abbruchgrund und goal_meters stehen in playthroughs.csv. Ein Abbruch kann
 auch an der Steuerungsstrategie liegen und ist kein Nachweis eines Spielfehlers.
-Es handelt sich um Diagnoseaufzeichnungen, nicht um bestandene 600m-Regressionen.
+Es handelt sich um Diagnoseaufzeichnungen, nicht um fehlerfreie oder todfreie Langläufe.
 CSV-Verläufe enthalten die Eingabeentscheidungen; PNGs und Geometrieaufzeichnungen
 halten den Endzustand und den ersten Respawn fest.
 
