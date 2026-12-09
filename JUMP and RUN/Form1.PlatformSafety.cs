@@ -9,7 +9,9 @@ namespace JUMP_and_RUN
         private float LandingClearanceFromLink(RectangleF previous, RectangleF destination,
             float travelX = 0f, float travelY = 0f, bool fromFalling = false)
         {
-            float speed = SpeedAtMeters((previous.Right - runStartX) / PxPerMeter);
+            // Ein Wind-Event kann auf bereits erzeugte Hindernisse treffen.
+            // Deshalb auch für deren Landepuffer den schnellsten Anflug reservieren.
+            float speed = SpeedAtMeters((previous.Right - runStartX) / PxPerMeter) + WindPush;
             float deltaUp = previous.Top - travelY - destination.Top;
             float flight = JumpImpulse / Gravity + (float)Math.Sqrt(2f * Math.Max(0f,
                 MaxJumpHeightPx(JumpImpulse) - deltaUp) / (Gravity * FallGravityMultiplier));
@@ -17,7 +19,7 @@ namespace JUMP_and_RUN
             if (fromFalling)
                 takeoffX = Math.Min(takeoffX, previous.Left - playerW + speed * (FallingDelayMin - 3f * FixedDt));
             float landingX = takeoffX + speed * flight;
-            return Math.Max(HazardEdgeClearance, landingX - destination.Left + playerW + speed * 0.12f);
+            return Math.Max(HazardEdgeClearance, landingX - destination.Left + playerW + speed * 0.20f);
         }
 
         private float MainRouteLandingClearance(RectangleF destination)

@@ -18,6 +18,11 @@
     <Compile Include="BalancePerformanceTests.cs" />
     <Compile Include="ActionPerformanceTests.cs" />
     <Compile Include="ReleaseFoundationTests.cs" />
+    <Compile Include="SequenceTests.cs" />
+    <Compile Include="WorldReadabilityTests.cs" />
+    <Compile Include="BonusPerformanceTests.cs" />
+    <Compile Include="EventPhaseTests.cs" />
+    <Compile Include="DebouncedSaveTests.cs" />
     <Compile Include="ShopEnvironmentTests.cs" />
     <Compile Include="HazardTraversalTests.cs" />
     <Compile Include="RegressionTests.cs" /><Compile Include="ViewportTests.cs" /><Compile Include="GeneratorTests.cs" />

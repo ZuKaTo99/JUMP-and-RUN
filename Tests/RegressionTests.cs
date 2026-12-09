@@ -229,12 +229,19 @@ internal static partial class RegressionTests
     {
         bool hazardsOnly = args.Contains("--hazards");
         bool playthroughOnly = args.Contains("--playthrough");
+        bool sequenceOnly = args.Contains("--sequence");
+        bool runwayOnly = args.Contains("--runway");
         bool gameplayOnly = args.Contains("--gameplay");
         bool performanceOnly = args.Contains("--performance");
         bool shopOnly = args.Contains("--shop");
         bool actionsOnly = args.Contains("--performance-actions");
+        bool bonusPerformance = args.Contains("--performance-bonus");
+        bool eventsOnly = args.Contains("--events");
         bool livePerformance = args.Contains("--live-performance");
-        string requestedOutput = args.FirstOrDefault(arg => arg != "--hazards" && arg != "--playthrough" && arg != "--gameplay" && arg != "--performance" && arg != "--shop" && arg != "--performance-actions" && arg != "--live-performance");
+        bool liveBonus = args.Contains("--live-bonus");
+        bool bonusAutosaves = args.Contains("--bonus-autosaves");
+        bool autosaveCheck = args.Contains("--autosave-check");
+        string requestedOutput = args.FirstOrDefault(arg => arg != "--hazards" && arg != "--playthrough" && arg != "--sequence" && arg != "--runway" && arg != "--gameplay" && arg != "--performance" && arg != "--shop" && arg != "--performance-actions" && arg != "--performance-bonus" && arg != "--events" && arg != "--live-performance" && arg != "--live-bonus" && arg != "--bonus-autosaves" && arg != "--autosave-check");
         string output = Path.GetFullPath(requestedOutput ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TestResults", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 8)));
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
         { Console.Error.WriteLine("Bitte einen neuen oder leeren Ergebnisordner verwenden."); return 2; }
@@ -246,16 +253,25 @@ internal static partial class RegressionTests
         try
         {
             AppSettings.PlayerName = "Regression"; AppSettings.Load();
-            if (livePerformance) ProbeVisibleFullscreen(output);
+            if (livePerformance || liveBonus) ProbeVisibleFullscreen(output,liveBonus);
             else if (actionsOnly) {TestFrameClockAndAchievementDispatch();BenchmarkActionFrames(output);ProbeSilentNativeAudio(output);}
+            else if (bonusPerformance) BenchmarkBonusRoutes(output);
+            else if (bonusAutosaves) ProbeBonusAutosaves(output);
+            else if (autosaveCheck) {TestDebouncedSaves(output);TestSettings();}
+            else if (eventsOnly) {TestEventPhases(output);using(var game=new Form1())TestHud(game,output);}
             else if (shopOnly) {TestShop(output);TestEnvironmentArt(output);}
             else if (performanceOnly) {TestRunnerArt(output);TestFramePacing();BenchmarkRendering(output);BenchmarkStomperRendering(output);}
             else if (playthroughOnly) TestContinuousPlaythrough(output);
-            else if (hazardsOnly) { TestHazardTraversals(output); TestHazardClocks(); TestStomperReadability(output); }
+            else if (sequenceOnly) DiagnoseCheckpointSequence(output);
+            else if (runwayOnly) TestLandingRunway();
+            else if (hazardsOnly) { TestHazardShapes(); TestHazardTraversals(output); TestHazardClocks(); TestStomperReadability(output); TestWorldReadability(output); }
             else if (gameplayOnly)
             {
                 TestRunScoreRules();
+                TestEventPhases(output);
+                TestHazardShapes(); TestLandingRunway(); TestWorldReadability(output);
                 TestFrameClockAndAchievementDispatch();
+                TestDebouncedSaves(output);
                 TestRunnerArt(output); TestFramePacing(); TestDifficultySteps(); TestBonusLanes(output);
                 TestEnvironmentArt(output);
                 TestPopups(output); TestAbilities(); TestLandingSequence(); TestUpperRouteExits(); TestHazardTraversals(output); TestHazardClocks(); TestStomperReadability(output);
@@ -265,14 +281,17 @@ internal static partial class RegressionTests
             else
             {
                 TestRunScoreRules();
+                TestEventPhases(output);
+                TestHazardShapes(); TestLandingRunway(); TestWorldReadability(output);
                 TestFrameClockAndAchievementDispatch();
+                TestDebouncedSaves(output);
                 TestSettings(); TestProfilesAndScores(); TestAudio(); TestMenus(output); TestPopups(output);
                 TestShop(output);
                 TestRunnerArt(output); TestFramePacing(); TestDifficultySteps(); TestBonusLanes(output);
                 TestEnvironmentArt(output);
                 TestAbilities(); TestLandingSequence(); TestUpperRouteExits(); TestHazardTraversals(output); TestHazardClocks(); TestStomperReadability(output); TestGenerator(); TestRandomIsolation(); TestLongRun(output); RunViewport(output);
             }
-            string summary = (playthroughOnly ? "RECORDED: exploratory playthroughs; " : actionsOnly || livePerformance ? "RECORDED: action/render/audio timings; " : "PASS: ") + checks + " assertions in " + watch.Elapsed.TotalSeconds.ToString("0.00") + "s";
+            string summary = (playthroughOnly || sequenceOnly ? "RECORDED: exploratory playthroughs; " : actionsOnly || livePerformance || liveBonus || bonusPerformance || bonusAutosaves ? "RECORDED: action/render/audio timings; " : "PASS: ") + checks + " assertions in " + watch.Elapsed.TotalSeconds.ToString("0.00") + "s";
             Console.WriteLine(summary); File.WriteAllText(Path.Combine(output, "result.txt"), summary + Environment.NewLine);
             return 0;
         }

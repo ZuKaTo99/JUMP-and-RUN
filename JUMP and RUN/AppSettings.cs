@@ -33,6 +33,8 @@ namespace JUMP_and_RUN
         private static readonly Timer _saveDebounce = new Timer();
         private static bool _dirty;
         private static bool _settingsDirty;
+        private static long _profileRevision, _profileWriteRevision;
+        private static BackgroundFileWriter.Request _profileWrite, _settingsWrite;
 
         static AppSettings()
         {
@@ -42,7 +44,7 @@ namespace JUMP_and_RUN
                 _saveDebounce.Stop();
                 if (_dirty || _settingsDirty)
                 {
-                    SaveNow();
+                    SaveDebounced();
                     if (_dirty || _settingsDirty) _saveDebounce.Start();
                 }
             };
@@ -195,6 +197,8 @@ namespace JUMP_and_RUN
                 return;
             }
 
+            BackgroundFileWriter.Flush();
+            _profileWrite = null; _settingsWrite = null;
             if (_dirty && !SaveProfileNow())
             {
                 PlayerName = _loadedPlayerName;
@@ -330,6 +334,7 @@ namespace JUMP_and_RUN
 
         private static void MarkDirty()
         {
+            _profileRevision++;
             _dirty = true;
             if (!_saveDebounce.Enabled)
                 _saveDebounce.Start();
@@ -467,6 +472,8 @@ namespace JUMP_and_RUN
         {
             // wird z.B. von SettingsForm benutzt -> direkt raus schreiben
             _saveDebounce.Stop();
+            BackgroundFileWriter.Flush();
+            _profileWrite = null; _settingsWrite = null;
             SaveNow();
             if (_dirty || _settingsDirty) _saveDebounce.Start();
             return !_dirty && !_settingsDirty;
@@ -480,16 +487,7 @@ namespace JUMP_and_RUN
             {
                 Directory.CreateDirectory(GameStorage.SettingsDirectory);
 
-                string safeName = SanitizePlayerName(PlayerName);
-
-                string[] lines =
-                {
-                    "Lautstärke=" + Volume,
-                    "Fullscreen=" + Fullscreen,
-                    "StartMaximized=" + StartMaximized,
-                    "AutoRun=" + AutoRun,
-                    "SpielerName=" + safeName
-                };
+                string[] lines = SettingsLines();
 
                 PlayerProfiles.WriteAllLines(path, lines);
                 _settingsDirty = false;
@@ -518,6 +516,43 @@ namespace JUMP_and_RUN
             }
         }
 
+        private static string[] SettingsLines() => new[]
+        {
+            "Lautstärke=" + Volume, "Fullscreen=" + Fullscreen,
+            "StartMaximized=" + StartMaximized, "AutoRun=" + AutoRun,
+            "SpielerName=" + SanitizePlayerName(PlayerName)
+        };
+
+        private static string[] ProfileLines() => new[]
+        {
+            "PlayerName=" + _loadedPlayerName, "Coins=" + TotalCoins,
+            "OwnedItems=" + string.Join(",", _ownedItems.OrderBy(s => s)),
+            "EquippedSkin=" + (EquippedSkinId ?? "skin_default"),
+            "EquippedTrail=" + (EquippedTrailId ?? "trail_none"),
+            "EquippedAura=" + (EquippedAuraId ?? "aura_none")
+        };
+
+        private static void SaveDebounced()
+        {
+            if (_profileWrite != null && _profileWrite.Completed)
+            {
+                if (_profileWrite.Succeeded && _profileWriteRevision == _profileRevision) _dirty = false;
+                _profileWrite = null;
+            }
+            if (_settingsWrite != null && _settingsWrite.Completed)
+            {
+                if (_settingsWrite.Succeeded && _settingsWrite.Lines.SequenceEqual(SettingsLines())) _settingsDirty = false;
+                _settingsWrite = null;
+            }
+            if (_dirty && _profileWrite == null && !string.IsNullOrEmpty(_loadedProfileKey))
+            {
+                _profileWriteRevision = _profileRevision;
+                _profileWrite = BackgroundFileWriter.Enqueue(ProfilePath(_loadedProfileKey), ProfileLines());
+            }
+            if (_settingsDirty && _settingsWrite == null)
+                _settingsWrite = BackgroundFileWriter.Enqueue(SettingsPath(), SettingsLines());
+        }
+
         private static bool SaveProfileNow()
         {
             try
@@ -526,18 +561,7 @@ namespace JUMP_and_RUN
 
                 string path = ProfilePath(_loadedProfileKey);
 
-                // OwnedItems kompakt speichern (CSV)
-                string ownedCsv = string.Join(",", _ownedItems.OrderBy(s => s));
-
-                string[] lines =
-                {
-                    "PlayerName=" + _loadedPlayerName,
-                    "Coins=" + TotalCoins,
-                    "OwnedItems=" + ownedCsv,
-                    "EquippedSkin=" + (EquippedSkinId ?? "skin_default"),
-                    "EquippedTrail=" + (EquippedTrailId ?? "trail_none"),
-                    "EquippedAura=" + (EquippedAuraId ?? "aura_none")
-                };
+                string[] lines = ProfileLines();
 
                 PlayerProfiles.WriteAllLines(path, lines);
                 _dirty = false;
@@ -551,6 +575,8 @@ namespace JUMP_and_RUN
 
         public static bool UsePlayer(string name)
         {
+            BackgroundFileWriter.Flush();
+            _profileWrite = null; _settingsWrite = null;
             name = SanitizePlayerName(name);
 
             // Wenn noch ungespeicherte Profiländerungen offen sind: erst flushen, dann umschalten.

@@ -262,10 +262,9 @@ namespace JUMP_and_RUN
         {
             var crop=Rectangle.Intersect(region,new Rectangle(x,y,image.Width,image.Height));
             if (crop.Width<=0 || crop.Height<=0) return;
-            var state=graphics.Save();
-            graphics.SetClip(crop,CombineMode.Intersect);
-            graphics.DrawImageUnscaled(image,x,y);
-            graphics.Restore(state);
+            // Crop the source too. In narrow transition strips, asking GDI+ to draw
+            // the entire large panorama and clipping afterwards wastes substantial work.
+            graphics.DrawImage(image, crop, crop.X-x, crop.Y-y, crop.Width, crop.Height, GraphicsUnit.Pixel);
         }
 
         private void DrawEnvironmentRegion(Graphics graphics,EnvironmentLayer layer,int theme,Rectangle region)

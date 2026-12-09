@@ -1,6 +1,110 @@
-Arbeitsstand – 07.12.2026
+Arbeitsstand – 09.12.2026
 
-Aktuelle Etappe: Grundlage für eine veröffentlichbare Spielversion
+Aktuelles Paket: Bonus-Vollbild, korrekte Eventabschnitte und mittige Anzeige
+- Nutzer meldete Hänger auf Bonusplattformen im Vollbild sowie zu frühe
+  Event-Ankündigung/-Beendigung. Events sollen oben mittig erscheinen.
+- Ursache des Eventversatzes: Der alte 20s-Timer begann bereits beim Vorbereiten
+  entfernter Hindernisse; später erzeugte Hindernisse blieben nach Ablauf bestehen.
+- Neue Laufzeit-Eventabschnitte trennen Vorbereitung und sichtbaren Beginn.
+  Laser/Stampfer werden erst nahe dem ersten tatsächlichen Hindernis angekündigt;
+  Abschluss nach fertig erzeugtem Abschnitt und passiertem letzten Hindernis.
+- Auch Wind ist an einen tatsächlichen Streckenabschnitt gebunden; Anzeige und
+  Windkraft beginnen/enden zusammen. Länge aus nominal 20s Lauftempo, kein
+  falscher Sekunden-Countdown mehr. Fortschrittsbalken zeigt Abschnittsfortschritt.
+- 280x54-HUD-Banner oben mittig; Abschluss/Belohnung ebenfalls dort für 2,4s.
+  Keine verzögerten Event-Start-/Abschlusspopups unten und kein doppelter Event-Toast.
+  Missionen halten Abstand; Bonusansicht auch bei Full HD kompakt.
+- Checkpoint merkt den Eventabschnitt als unabhängige Laufzeitkopie. Tod innerhalb
+  einer aktiven Phase gibt nach Respawn keine Überlebensprämie; Tod vor dem Eintritt
+  lässt einen frischen Versuch zu. Leere Phasen werden nicht angekündigt/belohnt.
+  World-Rebase verschiebt Live- und Checkpoint-Abschnitt gemeinsam.
+- Bonusbilder wurden schon vorher geladen. Reine Bonus-Erzeugung im Full-HD-
+  Test meist unter 0,25ms. Engpass war die Kombination aus Zeichenarbeit und I/O.
+- Panorama-Ausschnitte vor dem GDI-Aufruf zuschneiden, unsichtbare Pickups/Gefahren/
+  Effekte überspringen, Münzfunken von 18 auf 6 je Münze reduzieren.
+- Identischer nativer Puffer-Bonusstress mit 360 Funken und Kulissenwechsel:
+  Mittel 10,53 -> 8,57ms; p95 14,81 -> 9,68ms. Ohne Monitor-FPS-Behauptung.
+- Sichtbarer freigegebener 20s-Test Native-Bonus-1: 47 Münzen, ein echter
+  Checkpoint-Respawn, überwiegend Bonusweg plus Übergang. Zeichnen maximal 13,32ms
+  nach ersten 500ms, dennoch mehrere Bildabstände um 30–32ms gefunden.
+- Gezielt nachgemessen: automatische Coin-Profil-Writes blockierten den UI-Thread
+  7,87–13,62ms, Statistik-Writes 5,16–6,01ms. Das erzeugte die periodischen Lücken.
+- Neue BackgroundFileWriter-Warteschlange für automatische Profil-/Statistik-
+  Momentaufnahmen: serieller Worker, neueste Daten je Datei, keine Live-Spiel-
+  zustände auf dem Worker. Revisionen verhindern das Bestätigen veralteter Daten.
+  Fehlversuche behalten den Dirty-Status und werden erneut versucht. Explizites
+  Speichern, Profilwechsel und Beenden warten vor neueren direkten Writes.
+  Speicherformate bleiben gleich; keine neuen Speicherfunktionen.
+- Unsichtbarer 12s-Vergleich mit echtem Nachrichtentakt und Coin-/Statistik-Timern:
+  größter Frame-Abstand nach 500ms 25,50 -> 17,50ms. Profil-Timer danach meist
+  etwa 0,93–1,34ms; erster Aufruf 3,20ms. Stats erster Aufruf 3,25ms, danach 0,79ms.
+- Endgültige Release-Gesamtsuite: 203894 Assertions bestanden. Debug --gameplay:
+  203160 bestanden. Blockierte Writes, jüngere Coins/Stats, Fehlerretry, Profilschutz,
+  expliziter Flush und Zusammenfassen alter Warteschlangeneinträge enthalten.
+- Abschließender vom Nutzer erneut freigegebener sichtbarer Vergleich Native-Bonus-2
+  mit identischer Szene: wieder 47 Münzen und ein Checkpoint-Respawn in 20s.
+  Nach ersten 500ms: größter Tick-Abstand 32,34 -> 19,97ms; sieben Abstände über
+  22ms -> null. Mittlere Zeichenzeit 8,75 -> 9,11ms, p95 10,45 -> 10,52ms;
+  maximal 13,32 -> 14,66ms. Weniger periodische Unterbrechungen durch I/O, keine
+  Behauptung, dass jede einzelne Zeichenzeit oder Monitor-FPS verbessert wurde.
+  Beide Testfenster sind beendet, keine laufenden Tests zurückgelassen.
+- Normale Debug- und Release-Spielversionen nach der I/O-Korrektur erfolgreich
+  ohne Warnungen neu gebaut. Keine allgemeinen Speicherfeatures begonnen.
+- Event-/Layoutprüfung Phases-3: 5848 Assertions; sechs Auflösungen und tatsächlicher
+  erster/letzter Kontakt, Warten, spätere Hinderniserzeugung, leere Phasen,
+  Checkpoint-Rückkehr und Rebase. Ansichten zusätzlich visuell kontrolliert.
+- Neue 900m-Diagnose: alle 24 Fälle erreichen 900m mit regulären Eingaben und
+  echten Respawns (0–5 Tode). Frühere Seed-607-Hardcore-Diagnose ist im aktuellen
+  Stand ebenfalls erfolgreich. Keine todfreien Runs oder allgemeine Bugfreiheit.
+
+Vorheriges Paket vom 09.12.: Gameplay-Fairness und Vordergrundgrafik
+- Nutzer wünscht größere zusammenhängende Arbeitspakete; Qualität hat Vorrang.
+- Tatsächlichen Kollisionsfehler behoben: Sägen verwenden nun ihre Ellipse,
+  Boden-/Decken-/Fallstacheln ihre Dreiecksform statt leerer Rechteckecken.
+  Der bisherige kleine Sicherheitsabstand bleibt enthalten. Rechteckige Gefahren,
+  Shield und Respawn-Schutz behalten ihre Regeln.
+- Vier echte Durchgänge durch leere Ecken und fünf echte tödliche Kontakte geprüft;
+  alle 768 Hindernisfälle weiterhin mit regulären Eingabefolgen passierbar.
+- Landepuffer für erzeugte Hindernisse berücksichtigen nun maximalen Rückenwind
+  und 200ms Reaktionsweg nach der Landung. Feste Plattformen werden wie bisher
+  bei Bedarf verbreitert. 300m-Schwierigkeitsschritte bleiben erhalten.
+- Neuer --runway-Vergleich: Mit der unveränderten alten Release-Spielassembly
+  scheitert die Prüfung bereits nach höherem Absprung ohne Wind. Mit der Korrektur
+  bestehen zwölf Anflüge (zwei Höhen, drei Winde, beide Modi), 1992 Assertions.
+- Originaler transparenter Plattformatlas mit image_gen erzeugt und eingebettet:
+  Metall, violetter Bonusweg, rissiger Rost, bewegliche Messingplattform; Eisvariante.
+  Zehn kleine vorab vorbereitete Zeichenbilder für 18/20px, begrenzter Cache.
+  Kollisionen und Landekanten bleiben an ihren tatsächlichen Positionen.
+- Brüchige Plattformen zeigen nach Kontakt ihre Restzeit; bestehende 0,24–0,32s
+  bis zum Einbrechen bleiben gleich. Laser zeigen Emitter, gelbe Vorwarnung,
+  Ladefortschritt und einen deutlichen aktiven Strahl. Keine neuen Hinweistexte.
+- Full-HD-HUD verwendet ebenfalls die kompakte Dreizeilenanzeige.
+- Zusammenhängender Eingabetest auf 100m erweitert. Er verfolgt die tatsächlich
+  gesammelten Münz-IDs und prüft Tod/Respawn, statt feste IDs 0/1 vorauszusetzen.
+  Nach der geänderten Streckengeometrie liegen erste Coins bei Seed 607 erst ab 54m.
+- Vollständige Release-Suite mit allen Produktionsänderungen: 199205 Assertions
+  bestanden (Full-Release-3). 16429 Streckenverbindungen aus 48 Seeds und 300000
+  Physikschritte enthalten. PNGs der neuen Materialien/Phasen visuell kontrolliert.
+- Debug --gameplay anschließend bestanden: 198471 Assertions, 16504 Verbindungen.
+  Normale Debug- und Release-Spielversionen erfolgreich neu gebaut.
+- Alte Seed-3-Situation vor der Pufferkorrektur separat untersucht: normaler Modus
+  mit sicherer Sprungfolge belegt, Hardcore blieb bei der begrenzten Suche offen.
+  Nach der Korrektur erreicht Seed 3 in beiden Modi 900m. Mit einer sechsten,
+  phasenabhängigen Teststrategie erreichen 23/24 Fälle 900m (Routes-900-3).
+  Offen: Seed 607 Hardcore, etwa 417,5m nach 18 Toden, Stampfer bei X=20960.
+  Es sind Diagnosen mit echten Checkpoint-Respawns, keine todfreien Runs und
+  kein Beweis, dass die verbleibende Stelle unpassierbar ist.
+- Aktionsmessung im verborgenen Full-HD-Windows-Puffer nach 30 Aufwärmbildern:
+  durchschnittliche Gesamtarbeit 4,86ms, p95 5,22ms (vorher 4,83 / 5,30ms).
+  Native Kulissenmessung mit sechs sichtbaren Stampfern: Stadt/Fabrik/Ruinen
+  Mittel 4,41/3,94/3,81ms; Übergänge 8,21/8,23ms, p95 maximal 9,81ms.
+  Bitmap-Übergangsmessungen zeigen deutlich höhere/wechselnde Spitzen bis
+  p95 21,37ms. Beide Messpfade dokumentieren; keine garantierten Monitor-FPS.
+  --performance: 29 Prüfungen, --performance-actions: 17 Prüfungen bestanden.
+- Keine sichtbare Live-Spielsteuerung in dieser Runde. Native Puffermessungen
+  und automatische Fensterwechsel ersetzen keinen längeren manuellen Vollbildlauf.
+
+Abgeschlossene Etappe vom 07.12.: Grundlage für die Veröffentlichung
 - Nutzer hat die schrittweise Fertigstellung beauftragt. Zuerst Stabilität und
   faire, verständliche Spielregeln; danach ein vollständig ausgearbeiteter
   erster 300m-Abschnitt und anschließend die weiteren Umgebungen.
@@ -221,6 +325,7 @@ Ein längerer sichtbarer Lauf steht weiterhin aus.
 Keine vollständige Ruckel- oder Fehlerfreiheit behaupten.
 
 Längere Diagnoseläufe
+- Folgende Zahlen sind der Stand vom 07.12., vor der neuen Pufferberechnung.
 - Historischer Stand vor der Controller-Korrektur: 16/24 erreichten 600m.
 - Damalige Abbrüche: Seed 2 beide Modi (~217m), Seed 3 Normal (~529m), Seed 4 Hardcore
   (~387m), Seed 17 beide Modi (~186/231m), Seed 1234 beide Modi (~476/477m).
@@ -229,9 +334,46 @@ Längere Diagnoseläufe
 - Testspieler folgt auf der Hauptstrecke nicht automatisch den optionalen
   Doppelsprung-Einstiegen. Bonus-Einstiege haben eigene reale Eingabesequenzen.
 - Die alten Diagnosezahlen vom 03.12. gelten für den Stand vor der neuen Balance.
-- Aktuell: 24/24 bis 600m; 22/24 bis 900m. Details und verbleibender Seed 3 oben.
+- Damaliger Stand am 07.12.: 24/24 bis 600m; 22/24 bis 900m, Seed 3 offen.
 
 Ergebnisordner
+Tests/TestResults/2026-12-09-events/
+- Full-Release-2 / Gameplay-Debug-2: letzte Gesamtläufe mit Hintergrund-Writes.
+- Full-Release-1 / Gameplay-Debug-1: Event-/Grafikkorrektur vor I/O-Korrektur.
+- Phases-3: letzte gezielte Event-/Layoutprüfung; Phases-1 hatte noch eine zu strenge
+  Testannahme zur Zahl erlaubter Achievement-Meldungen. Phases-2 erster Layoutpass.
+- Bonus-Before / Bonus-After-1: derselbe Bonus-/Partikel-/Übergangs-Stresstest auf
+  versteckten nativen Puffern, plus getrennte Messung der tatsächlichen Erzeugung.
+- Native-Bonus-1: vom Nutzer freigegebener sichtbarer 20s-Test vor I/O-Korrektur.
+- Native-Bonus-2: gleicher sichtbarer Test nach I/O-Korrektur; native-comparison.csv
+  wertet beide Läufe nach 500ms aus. Beide wurden ohne parallele Builds ausgeführt.
+- Autosaves-Before / Autosaves-After: echter 12s-Nachrichtentakt ohne Fenster,
+  Timermessung inklusive automatischer Coin-/Statistik-Dateizugriffe.
+- Save-Checks-1: erster gezielter Hintergrund-/Retry-/Profiltest, bestanden.
+- Routes-900-1: aktuelle 24/24 erfolgreichen explorativen Durchläufe.
+- build-debug / build-release / game-*-obj: isolierte Build-Zwischenstände.
+
+Tests/TestResults/2026-12-09-polish/
+- Full-Release-3: aktuelle gesamte Suite; Full-Release-1 vor Pufferkorrektur.
+- Gameplay-Debug-2: aktueller vollständiger Debug-Gameplaylauf.
+- Routes-900-3: letzte Streckendiagnose, 23/24 bis 900m. --playthrough verwendet
+  sechs Strategien und höchstens 18 echte Tode; Seed 607 Hardcore noch offen.
+- Routes-900-2: gleicher Erfolg mit erster Fassung der sechsten Strategie.
+- Performance-Release-2: aktuelle Kulissen-/Übergangsmessung auf Bitmap und
+  verborgenen nativen Windows-Puffern, einschließlich sechs Stampfern.
+- Actions-Release-1: Sprung-/Dash-/Audio-/Taktgebermessung ohne sichtbares Fenster.
+- Performance-Release-1: erster Messlauf ohne native Übergangsszenen.
+- Full-Release-2 / Gameplay-Debug-1: Zwischenstand mit veralteter Coin-Annahme im
+  50m-Test; danach auf 100m und tatsächliche IDs umgestellt.
+- Runway-Before / Runway-After: derselbe neue Test gegen alte/neue Spielassembly.
+- baseline/bin: Kopie der vorherigen Release-Spielassembly für diesen Vergleich.
+- Hazards-1: erste vollständige Form-/Grafikprüfung vor neuer Pufferberechnung.
+- Sequence-2 bis -7: erkundende Suche an der alten Seed-3-Geometrie. Sequence-1
+  hatte noch eine abweichende Wiederholungsstrategie; nicht als Reproduktion werten.
+- Routes-900-1: erste Diagnose der neuen Geometrie, 16/24 bis 900m; weitere
+  Stampfer-Abbrüche bei Seed 2/6/42/607 in beiden Modi. Kein Bugbeweis.
+- build-debug / build-release und game-*-obj: isolierte Build-Zwischenstände.
+
 Tests/TestResults/release-foundation/
 - Gameplay-Debug / Gameplay-Release-1: aktuelle Tests inklusive neuer Punkteregel.
 - Full-Release-1: gesamte Release-Suite, 182809 Assertions bestanden.
@@ -297,13 +439,15 @@ Nächste sinnvolle Schritte
   die Performance-Korrektur hat Vorrang vor den nächsten Grafikarbeiten.
 - Nutzerfeedback zum sichtbaren Laufgefühl, zur ersten 300m-Stufe und zum
   Bonus-Einstieg aufnehmen. Nicht aus Offscreen-Zeiten absolute FPS ableiten.
-- Stampfer-Anflug bei Seed 3 um 726m in beiden Modi gezielt weiter untersuchen.
+- Längeren normalen Vollbild-Spieltest mit Bonusweg, neuen Eventgrenzen und
+  Hintergrund-Writes prüfen. Die kurzen, isolierten Messläufe decken keine ganze
+  Spielsitzung oder die Bildraten anderer Rechner ab.
 - Ersten 300m-Abschnitt durchgängig ausarbeiten: klare Gefahren, Vordergrund-Assets,
   Landung/Tod/Übergänge der Spielfigur und reduzierte, einheitliche HUD-Gestaltung.
 - Fünf weitere eigenständige Umgebungs-Assets ab 900m umsetzen; nächster Abschnitt
   ist die Kristallmine. Fabrik und Ruinen samt Übergängen sind bereits eingebaut.
-- Plattform-/Hindernis-Assets und weitere Animationen aufwerten. Spielfigur
-  und Hintergrund haben echte Grafik; Plattformen/Hindernisse sind noch offen.
+- Plattformatlas ist nun eingebaut. Weitere Hindernis-/Pickup-Assets und
+  Animationen ergänzen; Spielfigur und drei Umgebungen haben bereits echte Grafik.
 
 Weitere Etappen bis zur Veröffentlichung (noch nicht umgesetzt)
 - Verständlicher Laufabschluss, Wiederholen und Checkpoint-Ablauf in beiden Modi.
@@ -323,5 +467,6 @@ Tests/RegressionTests.csproj mit --shop, --gameplay, --performance oder --playth
 pro Testaufruf frischen Ausgabeordner verwenden. Details in Tests/README.txt.
 
 Keine fremden Änderungen zurücksetzen. Version V5.6.9 und Theme-Wechsel alle
-300m bleiben erhalten. Nur die blockierende Erfolgsspeicherung ist in dieser
-Performance-Runde gezielt geändert; weitere Speicherarbeiten bleiben zurückgestellt.
+300m bleiben erhalten. Zur früheren Erfolgsspeicherung kamen nun die nachgewiesenen
+automatischen Coin-/Statistik-Blockaden hinzu. Speicherformate und öffentliche
+Speicher-/Profilfunktionen bleiben erhalten; zusätzliche Speicherfeatures sind zurückgestellt.

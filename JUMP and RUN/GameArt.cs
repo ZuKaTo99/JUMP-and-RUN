@@ -65,6 +65,7 @@ namespace JUMP_and_RUN
 
         internal static void Prepare()
         {
+            WorldArt.Prepare();
             if (_runner != null) return;
             using (Stream stream = typeof(GameArt).Assembly.GetManifestResourceStream("JUMP_and_RUN.runner-robot-v1.png"))
             using (var decoded = new Bitmap(stream ?? throw new InvalidDataException("Runner sprite missing")))
@@ -139,6 +140,7 @@ namespace JUMP_and_RUN
 
         internal static void Dispose()
         {
+            WorldArt.Dispose();
             _runner?.Dispose(); _runner = null; _frameHeight = 0;
             _city?.Dispose(); _city = null;
             _factory?.Dispose(); _factory = null;

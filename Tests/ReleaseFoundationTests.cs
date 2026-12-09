@@ -78,7 +78,7 @@ internal static partial class RegressionTests
 
     static void BenchmarkStomperRendering(string output)
     {
-        var rows=new List<string>{"width,height,visible_stompers,offscreen_stompers,frames,paint_mean_ms,paint_p95_ms,paint_max_ms,present_mean_ms"};
+        var rows=new List<string>{"width,height,scene,visible_stompers,offscreen_stompers,frames,paint_mean_ms,paint_p95_ms,paint_max_ms,present_mean_ms"};
         foreach(Size size in new[]{new Size(900,500),new Size(1920,1080)})
         using(var game=Seeded(610))
         {
@@ -88,8 +88,12 @@ internal static partial class RegressionTests
             using(var target=game.CreateGraphics())
             using(var buffer=BufferedGraphicsManager.Current.Allocate(target,new Rectangle(Point.Empty,size)))
             {
-                foreach(int count in new[]{0,6,306})
+                foreach(string scene in new[]{"city","factory","ruins","transition-factory","transition-ruins"})
+                foreach(int count in scene=="city" ? new[]{0,6,306} : new[]{6})
                 {
+                    int theme=scene.Contains("factory")?1:scene.Contains("ruins")?2:0;
+                    Set(game,"_bgTheme",theme);
+                    Set(game,"farthestX",(float)Get(game,"runStartX")+(theme*300f+(scene.StartsWith("transition")?6f:20f))*50f);
                     List(game,"_stompers").Clear();
                     for(int i=0;i<count;i++)
                     {
@@ -116,8 +120,8 @@ internal static partial class RegressionTests
                     }
                     paint.Sort();
                     int visible=Math.Min(count,6),offscreen=Math.Max(0,count-6);
-                    rows.Add(size.Width+","+size.Height+","+visible+","+offscreen+","+paint.Count+","+Milliseconds(paint.Average())+","+Milliseconds(paint[(int)(paint.Count*0.95)])+","+Milliseconds(paint.Last())+","+Milliseconds(present.Average()));
-                    Console.WriteLine("STOMPER RENDER: "+size+" visible="+visible+" offscreen="+offscreen+" paint mean="+paint.Average().ToString("0.00")+"ms p95="+paint[(int)(paint.Count*0.95)].ToString("0.00")+"ms (hidden native buffer, no display FPS claim)");
+                    rows.Add(size.Width+","+size.Height+","+scene+","+visible+","+offscreen+","+paint.Count+","+Milliseconds(paint.Average())+","+Milliseconds(paint[(int)(paint.Count*0.95)])+","+Milliseconds(paint.Last())+","+Milliseconds(present.Average()));
+                    Console.WriteLine("STOMPER RENDER: "+size+" "+scene+" visible="+visible+" offscreen="+offscreen+" paint mean="+paint.Average().ToString("0.00")+"ms p95="+paint[(int)(paint.Count*0.95)].ToString("0.00")+"ms (hidden native buffer, no display FPS claim)");
                 }
             }
         }

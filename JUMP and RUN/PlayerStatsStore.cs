@@ -24,6 +24,8 @@ namespace JUMP_and_RUN
         private static Dictionary<string, PlayerStats> _cache;
         private static bool _loadedFromDisk;
         private static bool _dirty;
+        private static long _revision, _writeRevision;
+        private static BackgroundFileWriter.Request _pendingWrite;
 
         private static readonly Timer _saveDebounce = new Timer();
 
@@ -35,7 +37,17 @@ namespace JUMP_and_RUN
                 _saveDebounce.Stop();
                 lock (_lock)
                 {
-                    if (_dirty) SaveNow();
+                    if (_pendingWrite != null && _pendingWrite.Completed)
+                    {
+                        if (_pendingWrite.Succeeded && _writeRevision == _revision) _dirty = false;
+                        _pendingWrite = null;
+                    }
+                    if (_dirty && !_loadedFromDisk) EnsureLoaded_NoLock();
+                    if (_dirty && _pendingWrite == null && _loadedFromDisk)
+                    {
+                        _writeRevision = _revision;
+                        _pendingWrite = BackgroundFileWriter.Enqueue(FilePath, SnapshotLines());
+                    }
                     if (_dirty) _saveDebounce.Start();
                 }
             };
@@ -314,14 +326,17 @@ namespace JUMP_and_RUN
 
         public static void Flush()
         {
+            BackgroundFileWriter.Flush();
             lock (_lock)
             {
+                _pendingWrite = null;
                 if (_dirty) SaveNow();
             }
         }
 
         private static void MarkDirty_NoLock()
         {
+            _revision++;
             _dirty = true;
             _saveDebounce.Stop();
             _saveDebounce.Start();
@@ -336,6 +351,17 @@ namespace JUMP_and_RUN
                 EnsureLoaded_NoLock();
                 if (!_loadedFromDisk) return;
 
+                PlayerProfiles.WriteAllLines(FilePath, SnapshotLines());
+                _dirty = false;
+            }
+            catch
+            {
+                // Retry from the existing debounce/explicit flush path.
+            }
+        }
+
+        private static string[] SnapshotLines()
+        {
                 var ordered = _cache.Values
                     .OrderByDescending(v => v.CoinsLifetime)
                     .ThenBy(v => v.Name, StringComparer.OrdinalIgnoreCase)
@@ -354,14 +380,7 @@ namespace JUMP_and_RUN
                         s.MetersLifetime.ToString("R", CultureInfo.InvariantCulture)));
                 }
 
-                PlayerProfiles.WriteAllLines(FilePath, lines);
-
-                _dirty = false;
-            }
-            catch
-            {
-                // ignorieren
-            }
+                return lines.ToArray();
         }
 
         private static long ParseLong(string s)

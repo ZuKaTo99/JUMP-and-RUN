@@ -57,12 +57,57 @@ Bedienung
 - F11: Vollbild
 - Hardcore Modus: Auto-Run-Variante des Spiels
 
+Bonus-Vollbild und Eventabschnitte vom 09.12.2026
+- Laser-/Stampferphasen beginnen sichtbar am tatsächlichen Anflug und enden erst
+  nach dem letzten Hindernis ihres fertig vorbereiteten Abschnitts.
+- Windanzeige und Windkraft folgen demselben Streckenabschnitt. Die früheren 20s
+  dienen der Abschnittslänge; der Balken zeigt Strecke statt eines unpassenden Countdowns.
+- Aktive Phase und Abschluss erscheinen kompakt oben mittig. Missionen halten Abstand;
+  doppelte Eventmeldungen unten entfallen. Kein neuer Tastatur-/Tutorialtext im Run.
+- Checkpoints und World-Rebase nehmen den Laufzeitabschnitt korrekt mit. Keine
+  Überlebensprämie nach einem Tod innerhalb der Phase und keine Prämie für leere Phasen.
+- Bonus-/Umgebungsdarstellung verarbeitet nur sichtbare Bildausschnitte und Objekte.
+  Coin-Effekte kompakter; native Bonus-/Übergangs-Zeichenmessung p95 14,81 -> 9,68ms.
+- Automatische Coin-/Statistik-Dateizugriffe verursachten zusätzlich UI-Blockaden.
+  Sie schreiben jetzt unveränderliche Momentaufnahmen seriell im Hintergrund.
+  Ältere Writes überschreiben keine neueren Coins; Fehler werden erneut versucht.
+  Explizites Speichern, Profilwechsel und Beenden warten auf offene Writes.
+- Speicherformate bleiben gleich. Prüfläufe: Release gesamt 203894 / Debug-Gameplay
+  203160 Assertions bestanden. Alle 24 aktuellen Diagnoseläufe erreichen 900m mit Respawns.
+- Sichtbarer 20s-Vollbildvergleich mit Bonusweg, Münzen und Umgebungswechsel:
+  größter Tick-Abstand nach 500ms von 32,34 auf 19,97ms; sieben Abstände über
+  22ms auf null. Beide Läufe mit 47 Coins und einem echten Checkpoint-Respawn.
+  Das ist eine kurze Messung auf diesem Rechner, keine garantierte Monitor-Bildrate.
+- Normale Debug- und Release-Spielversionen nach allen Korrekturen neu gebaut.
+- Kurze Messungen ersetzen keinen längeren manuellen Vollbildtest.
+
+Vorheriges Gameplay- und Grafikpaket vom 09.12.2026
+- Sägen und dreieckige Stacheln treffen nur innerhalb ihrer sichtbaren Form.
+  Die leeren Ecken ihrer bisherigen Rechteckumrandung töten nicht mehr.
+- Hindernis-Landepuffer rechnen Rückenwind und 200ms freien Reaktionsweg ein.
+  Benötigte Plattformbreite wird beim Erzeugen angepasst; 300m-Stufen bleiben.
+- Originaler Plattformatlas: Metall, violette Bonuswege, rissiger Rost und bewegliche
+  Messingelemente, dazu Eisvariante. Zehn kleine Zeichenbilder werden vorab erstellt.
+- Brüchige Blöcke zeigen nach Berührung ihre Restzeit, ohne längeren Zusammenbruch-Delay.
+- Laser erhalten erkennbare Emitter, ruhige gelbe Vorwarnung und Ladefortschritt.
+- Kompaktes HUD auch bei Full HD; keine zusätzlichen Tutorialtexte im Run.
+- Assets/platform-kit-v1-source.txt dokumentiert Bildwerkzeug und vollständigen Prompt.
+- Dauerhafter 100m-Eingabetest prüft echte Münz-IDs, Tod und Checkpoint-Respawn.
+- Zwölf reale Anflüge prüfen Landung plus 200ms Reaktionsweg mit Wind und beiden Modi.
+  Derselbe Test scheitert gegen die vorherige Release-Spielassembly und besteht nun.
+- Komplette Release-Suite: 199205 Assertions bestanden; Debug-Gameplay: 198471.
+  Normale Debug-/Release-Versionen gebaut. 23/24 Diagnosen erreichen 900m;
+  Seed 607 Hardcore bleibt bei etwa 417,5m am Stampfer zur Untersuchung offen.
+- Aktionsarbeit mit Sprung/Dash im verborgenen Full-HD-Puffer: Mittel 4,86ms,
+  p95 5,22ms; vorher 4,83/5,30ms. Native Übergänge mit sechs Stampfern:
+  Mittel 8,21/8,23ms, p95 maximal 9,81ms. Keine Monitor-Bildratenmessung.
+
 Faire Todesstrafe und lesbare Stampfer vom 07.12.2026
 - Todesstrafe pro Run: erster Tod bis 100 Punkte, zweiter bis 200, dritter bis 400,
   ab dem vierten Tod höchstens 800 Punkte pro Tod.
 - Tatsächlich wird höchstens der vorhandene Score abgezogen. Score bleibt bei
   mindestens 0; neue Belohnungen zählen sofort und tilgen keine unsichtbaren Schulden.
-- HUD und Run-Zusammenfassung verwenden die tatsächlich abgezogenen Punkte.
+- Score-Anzeige und Run-Zusammenfassung verwenden die tatsächlich abgezogenen Punkte.
   Neuer Run setzt die Strafen zurück; Bank-Coins und gespeicherte Highscores bleiben.
 - Stampfer zeigen Wartefortschritt, gelbe Vorwarnung und die Aufschlagzone ohne Text.
   Mechanischer Kopf, Kolben und Warnstreifen ersetzen die einfache graue Darstellung.
@@ -229,15 +274,14 @@ Bestehende Fixes aus V5.6.1 bis V5.6.4
 - Aktive PowerUps werden nicht mehr oben links in der Statistikbox versteckt, sondern unten links bei der Dash-Anzeige angezeigt.
 
 Prüfungen im aktuellen Arbeitsstand
-- Letzte Gameplay-Prüfung: 07.12.2026, Debug 181837 / Release 182648 Assertions bestanden.
-- Vollständige Release-Prüfung anschließend: 182809 Assertions bestanden, einschließlich
-  Shop, Menüs und Vollbildwechseln auf drei Monitoren. Normale Debug/Release neu gebaut.
+- Vollständige Release-Prüfung am 09.12.: 203894 Assertions bestanden, einschließlich
+  Shop, Menüs und Vollbildwechseln auf drei Monitoren. Debug-Gameplay: 203160.
 - Enthalten: sieben echte Checkpoint-Tode mit begrenzten Abzügen, Score 0,
   sofortigen neuen Belohnungen, unveränderter Coin-Bank und neuem Run.
 - Fünf Stampfer-Zeichenphasen visuell geprüft; Geometrie und Zustand unverändert.
 - Sechs sichtbare Stampfer im verborgenen Full-HD-Puffer: mittlere Zeichenzeit
   4,67ms gegenüber 4,50ms ohne Stampfer. Kein Nachweis der Monitor-Bildrate.
-- Release: 15509 Streckenverbindungen aus 48 Zufallsfolgen, 768 Hindernis-Durchläufe und 300000 Physikschritte bestanden.
+- Release: 16429 Streckenverbindungen aus 48 Zufallsfolgen, 768 Hindernis-Durchläufe und 300000 Physikschritte bestanden.
 - Schwierigkeitsschritte, Render-Interpolation und Aufholen eines 80ms-Hängers geprüft.
 - 20 Bonusstrecken und 12 echte Doppelsprung-Einstiege mit Wind/Tempo/Modi geprüft.
 - Neue Grafik mit acht Frames, Transparenz und gerenderten Spielszenen geprüft.
@@ -246,7 +290,7 @@ Prüfungen im aktuellen Arbeitsstand
 - Gesperrte Dateien, Profiltrennung, Popup-Mischungen und Lautstärkedaten werden geprüft.
 - Streckentests verwenden feste Zufallsfolgen und drei Windrichtungen.
 - 768 Hindernis-Durchläufe prüfen konkrete Eingabefolgen in der echten Spielphysik.
-- Zusammenhängende 50m-Testsequenz prüft zusätzlich Coins, Tod und Checkpoint-Respawn.
+- Zusammenhängende 100m-Testsequenz prüft zusätzlich Coins, Tod und Checkpoint-Respawn.
 - 24 durchlaufene Rückwege von oberen Plattformen prüfen beide Modi, zwei Tempi und drei Winde.
 - Längere Eingabeläufe sind als Diagnosemodus dokumentiert; deren Abbruch wird nicht als Bugbeweis gewertet.
 - Langzeittest misst Objektzahlen, verwalteten Speicher, GDI-Handles und Update-Zeit.

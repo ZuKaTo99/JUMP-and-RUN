@@ -178,10 +178,10 @@ namespace JUMP_and_RUN
             float x = HudViewport.Width - w - HudEdgeSafeMargin;
             float y = HudEdgeSafeMargin;
 
-            if (_activeEvent != RunEventKind.None && _eventTimer > 0f)
-                y += 80f;
+            if (EventBannerVisible)
+                y += EventBannerRect().Height + 14f;
 
-            if (_topPlatforms.Count > 0 && RenderPlayerY < 200f)
+            if (_topPlatforms.Count > 0 && RenderPlayerY < ClientSize.Height * 0.45f)
             {
                 g.FillRectangle(_hudBoxBrush, x, y, w, 30f);
                 g.DrawString("MISSIONEN: " + _runMissionsCompletedThisRun + "/" + _runMissions.Count,

@@ -157,13 +157,14 @@ internal static partial class RegressionTests
         }
     }
 
-    static void ProbeVisibleFullscreen(string output)
+    static void ProbeVisibleFullscreen(string output,bool bonus=false)
     {
-        var rows=new List<string>{"event,elapsed_ms,gap_ms,input_ms,work_ms,input,particles"};
+        var rows=new List<string>{"event,elapsed_ms,gap_ms,input_ms,work_ms,input,particles,scene,on_bonus,coins,deaths"};
         var elapsed=new Stopwatch(); var between=new Stopwatch();
-        using(var game=Seeded(502))
-        using(var stop=new System.Windows.Forms.Timer {Interval=8000})
+        using(var game=Seeded(bonus?0:502))
+        using(var stop=new System.Windows.Forms.Timer {Interval=bonus?20000:8000})
         {
+            Func<string> context=()=>","+(bonus?"bonus-transition":"flat")+","+((float)Get(game,"playerY")+44<game.ClientSize.Height-240)+","+Get(game,"coinsCollected")+","+Get(game,"deaths");
             // Eigene sichtbare Testszene, isolierter Spielstand; keine Desktop-Eingaben senden.
             game.Shown-=(EventHandler)Delegate.CreateDelegate(typeof(EventHandler),game,game.GetType().GetMethod("Form1_Shown",Flags));
             game.KeyDown-=(KeyEventHandler)Delegate.CreateDelegate(typeof(KeyEventHandler),game,game.GetType().GetMethod("Form1_KeyDown",Flags));
@@ -172,7 +173,7 @@ internal static partial class RegressionTests
             game.Paint+=(sender,e)=>
             {
                 var watch=Stopwatch.StartNew(); Call(game,"Form1_Paint",sender,e); watch.Stop();
-                rows.Add("paint,"+Milliseconds(elapsed.Elapsed.TotalMilliseconds)+",0,0,"+Milliseconds(watch.Elapsed.TotalMilliseconds)+",,"+List(game,"_particles").Count);
+                rows.Add("paint,"+Milliseconds(elapsed.Elapsed.TotalMilliseconds)+",0,0,"+Milliseconds(watch.Elapsed.TotalMilliseconds)+",,"+List(game,"_particles").Count+context());
             };
             var timer=Get(game,"_timer"); int ticks=0;
             var tickEvent=timer.GetType().GetEvent("Tick",Flags);
@@ -182,18 +183,29 @@ internal static partial class RegressionTests
                 double gap=between.Elapsed.TotalMilliseconds; between.Restart();
                 string input="move"; var watch=Stopwatch.StartNew();
                 int phase=ticks++%120;
-                if(phase==0 || phase==14) {Press(game,Keys.Space);input="jump";}
-                if(phase==1 || phase==15) Release(game,Keys.Space);
-                if(phase==28) {Press(game,Keys.LShiftKey);input="dash";}
-                if(phase==29) Release(game,Keys.LShiftKey);
+                if(bonus) input=BonusPerformanceInput(game);
+                else
+                {
+                    if(phase==0 || phase==14) {Press(game,Keys.Space);input="jump";}
+                    if(phase==1 || phase==15) Release(game,Keys.Space);
+                    if(phase==28) {Press(game,Keys.LShiftKey);input="dash";}
+                    if(phase==29) Release(game,Keys.LShiftKey);
+                }
                 double inputMs=watch.Elapsed.TotalMilliseconds;
                 watch.Restart(); Call(game,"Timer_Tick",sender,e); watch.Stop();
-                rows.Add("tick,"+Milliseconds(elapsed.Elapsed.TotalMilliseconds)+","+Milliseconds(gap)+","+Milliseconds(inputMs)+","+Milliseconds(watch.Elapsed.TotalMilliseconds)+","+input+","+List(game,"_particles").Count);
+                rows.Add("tick,"+Milliseconds(elapsed.Elapsed.TotalMilliseconds)+","+Milliseconds(gap)+","+Milliseconds(inputMs)+","+Milliseconds(watch.Elapsed.TotalMilliseconds)+","+input+","+List(game,"_particles").Count+context());
             };
             tickEvent.AddEventHandler(timer,onTick);
             game.StartPosition=FormStartPosition.Manual; game.FormBorderStyle=FormBorderStyle.None;
             game.Bounds=Screen.PrimaryScreen.Bounds;
-            FlatPacingScene(game); Set(game,"invulnTimer",0f);
+            if(bonus)
+            {
+                var upper=MakeBonusPerformanceScene(game,game.ClientSize);Expect(upper.Length>0,"Live bonus scene did not generate");
+                Set(game,"farthestX",306f*50);Set(game,"_bgTheme",1);
+                Set(game,"_activeCheckpointId",1);Call(game,"CaptureCheckpointSnapshot");
+            }
+            else FlatPacingScene(game);
+            Set(game,"invulnTimer",0f);
             AppSettings.Volume=1; SetStatic(GameType("GameAudio"),"SuppressPlayback",false);
             Call(game,"PrepareBackgroundForRun"); Call(GameType("GameAudio"),"Prepare",new object[]{(int?)1});
             game.Shown+=(_,__)=>
@@ -205,6 +217,6 @@ internal static partial class RegressionTests
             try {game.ShowDialog();}
             finally {SetStatic(GameType("GameAudio"),"SuppressPlayback",true);File.WriteAllLines(Path.Combine(output,"native-fullscreen.csv"),rows);}
         }
-        Console.WriteLine("RECORDED: eight-second visible native fullscreen run with jump, double jump, dash and very quiet audio; ESC closes early");
+        Console.WriteLine("RECORDED: "+(bonus?"20-second native fullscreen bonus route with actual coin collection, jumps and a transition stress fixture":"eight-second visible native fullscreen run with jump, double jump and dash")+"; isolated save, very quiet audio, ESC closes early");
     }
 }

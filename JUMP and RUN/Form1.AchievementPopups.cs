@@ -98,21 +98,10 @@ namespace JUMP_and_RUN
                 _achievementPopupQueue.RemoveAt(_achievementPopupQueue.Count - 1);
         }
 
-        private void ShowRunEventPopup(RunEventKind kind)
-        {
-            if (kind == RunEventKind.LaserPhase)
-                PushCenterPopup("EVENT AKTIV", "LASER-PHASE", "Achte auf rote Laser und freie Sprungfenster.", 3, PopupKind.Event);
-            else if (kind == RunEventKind.StomperPhase)
-                PushCenterPopup("EVENT AKTIV", "STOMPER-PHASE", "Stampfer beobachten und nicht blind loslaufen.", 3, PopupKind.Event);
-            else if (kind == RunEventKind.Wind)
-                PushCenterPopup("EVENT AKTIV", "WIND-PHASE", "Der Wind drückt dich kurz zur Seite.", 3, PopupKind.Event);
-        }
-
         private void ShowRunEventCompletePopup(RunEventKind kind, int scoreBonus, int coinBonus)
         {
-            string title = EventDoneTitle(kind);
-            string subtitle = "+" + scoreBonus + " Score   +" + coinBonus + " Coins";
-            PushCenterPopup("EVENT GESCHAFFT", title, subtitle, 4, PopupKind.EventComplete);
+            _eventCompleteKind = kind;
+            _eventCompleteTimer = 2.4f;
         }
 
         private void UpdateAchievementPopups(float dt)

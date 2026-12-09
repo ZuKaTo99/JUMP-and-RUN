@@ -12,8 +12,8 @@ namespace JUMP_and_RUN
     {
         private float HudScale => Math.Min(1f, Math.Min(ClientSize.Width / 900f, ClientSize.Height / 500f));
         private SizeF HudViewport => new SizeF(ClientSize.Width / Math.Max(0.01f, HudScale), ClientSize.Height / Math.Max(0.01f, HudScale));
-        private bool CompactHud => HudViewport.Width < 1360f || HudViewport.Height < 700f;
-        private float MainHudMaxWidth => HudViewport.Width - 360f - HudEdgeSafeMargin - 24f;
+        private float MainHudMaxWidth => Math.Min(HudViewport.Width - 360f - HudEdgeSafeMargin - 24f,
+            EventBannerVisible ? EventBannerRect().Left - 20f : float.MaxValue);
 
 private void DrawGround(Graphics g)
         {
@@ -53,11 +53,12 @@ private void DrawGround(Graphics g)
             for (int i = 0; i < _particles.Count; i++)
             {
                 var p = _particles[i];
+                float sx = p.X - RenderCameraX;
+                if (sx + p.Size < 0 || sx > ClientSize.Width || p.Y + p.Size < 0 || p.Y > ClientSize.Height) continue;
 
                 int a = (int)(Clamp(p.Life / 0.85f, 0f, 1f) * 255f);
                 _particleBrush.Color = Color.FromArgb(a, p.Color);
 
-                float sx = p.X - RenderCameraX;
                 g.FillEllipse(_particleBrush, sx, p.Y, p.Size, p.Size);
             }
         }
@@ -70,6 +71,7 @@ private void DrawGround(Graphics g)
                 var f = _fireballs[i];
 
                 float sx = f.X - RenderCameraX;
+                if (sx + f.Size < 0 || sx - f.Size > ClientSize.Width || f.Y + f.Size < 0 || f.Y - f.Size > ClientSize.Height) continue;
                 float t = Clamp(f.Life / 1.65f, 0f, 1f);
 
                 int aOuter = (int)(220 * t);
@@ -98,24 +100,20 @@ private void DrawGround(Graphics g)
             for (int i = 1; i < _platforms.Count; i++)
             {
                 RectangleF p = _platforms[i];
-                // Ice-Plattformen leicht blau einfärben
-                if (IsIcePlatform(p))
-                    e.Graphics.FillRectangle(_iceBrush, p.X - RenderCameraX, p.Y, p.Width, p.Height);
-                else
-                    e.Graphics.FillRectangle(_platformBrush, p.X - RenderCameraX, p.Y, p.Width, p.Height);
+                DrawPlatform(e.Graphics, p, IsIcePlatform(p) ? PlatformStyle.Ice : PlatformStyle.Metal);
             }
 
             // Upper Route (Risk/Reward)
             for (int i = 0; i < _topPlatforms.Count; i++)
             {
                 RectangleF p = _topPlatforms[i];
-                e.Graphics.FillRectangle(_topPlatformBrush, p.X - RenderCameraX, p.Y, p.Width, p.Height);
-                e.Graphics.DrawRectangle(Pens.Black, p.X - RenderCameraX, p.Y, p.Width, p.Height);
+                DrawPlatform(e.Graphics, p, PlatformStyle.Bonus);
             }
 
             for (int i = 0; i < _topBonuses.Count; i++)
             {
                 var b = _topBonuses[i];
+                if (!WorldRectVisible(b.Rect)) continue;
                 float x = b.Rect.X - RenderCameraX;
 
                 e.Graphics.FillEllipse(_topBonusBrush, x, b.Rect.Y, b.Rect.Width, b.Rect.Height);
@@ -134,23 +132,29 @@ private void DrawGround(Graphics g)
             // Falling platforms
             for (int i = 0; i < _fallingPlatforms.Count; i++)
             {
-                RectangleF p = _fallingPlatforms[i].Rect;
-                e.Graphics.FillRectangle(_fallBrush, p.X - RenderCameraX, p.Y, p.Width, p.Height);
-                e.Graphics.DrawRectangle(Pens.Black, p.X - RenderCameraX, p.Y, p.Width, p.Height);
+                var falling = _fallingPlatforms[i];
+                RectangleF p = falling.Rect;
+                DrawPlatform(e.Graphics, p, PlatformStyle.Fragile);
+                if (falling.Triggered && falling.Timer < falling.Delay)
+                {
+                    float remaining = 1f - Clamp(falling.Timer / Math.Max(0.001f, falling.Delay), 0f, 1f);
+                    e.Graphics.DrawLine(Pens.Gold, p.Left - RenderCameraX, p.Bottom - 3,
+                        p.Left - RenderCameraX + p.Width * remaining, p.Bottom - 3);
+                }
             }
 
             // Moving platforms
             for (int i = 0; i < _movingPlatforms.Count; i++)
             {
                 RectangleF p = _movingPlatforms[i].Rect;
-                e.Graphics.FillRectangle(_moveBrush, p.X - RenderCameraX, p.Y, p.Width, p.Height);
-                e.Graphics.DrawRectangle(Pens.Black, p.X - RenderCameraX, p.Y, p.Width, p.Height);
+                DrawPlatform(e.Graphics, p, PlatformStyle.Moving);
             }
 
             // Pads
             for (int i = 0; i < _pads.Count; i++)
             {
                 RectangleF p = _pads[i].Rect;
+                if (!WorldRectVisible(p, 12f)) continue;
                 float x = p.X - RenderCameraX;
 
                 e.Graphics.FillRectangle(Brushes.Cyan, x, p.Y, p.Width, p.Height);
@@ -171,6 +175,7 @@ private void DrawGround(Graphics g)
             {
                 var h = _hazards[i];
                 RectangleF r = h.Rect;
+                if (!WorldRectVisible(r, 10f)) continue;
                 float x = r.X - RenderCameraX;
 
                 if (h.Kind == HazardKind.Spikes)
@@ -228,20 +233,7 @@ private void DrawGround(Graphics g)
 
             // Lasers
             for (int i = 0; i < _lasers.Count; i++)
-            {
-                var l = _lasers[i];
-                float x = l.Rect.X - RenderCameraX;
-
-                if (l.IsOn)
-                {
-                    e.Graphics.FillRectangle(Brushes.Red, x, l.Rect.Y, l.Rect.Width, l.Rect.Height);
-                    e.Graphics.DrawRectangle(Pens.White, x, l.Rect.Y, l.Rect.Width, l.Rect.Height);
-                }
-                else
-                {
-                    e.Graphics.FillRectangle(_laserOffBrush, x, l.Rect.Y, l.Rect.Width, l.Rect.Height);
-                }
-            }
+                DrawLaser(e.Graphics, _lasers[i]);
 
             // Stompers
             for (int i = 0; i < _stompers.Count; i++)
@@ -251,6 +243,7 @@ private void DrawGround(Graphics g)
             for (int i = 0; i < _coins.Count; i++)
             {
                 RectangleF c = _coins[i].Rect;
+                if (!WorldRectVisible(c)) continue;
                 e.Graphics.FillEllipse(Brushes.Gold, c.X - RenderCameraX, c.Y, c.Width, c.Height);
                 e.Graphics.DrawEllipse(Pens.Black, c.X - RenderCameraX, c.Y, c.Width, c.Height);
             }
@@ -259,6 +252,7 @@ private void DrawGround(Graphics g)
             for (int i = 0; i < _powerups.Count; i++)
             {
                 var p = _powerups[i];
+                if (!WorldRectVisible(p.Rect)) continue;
                 float x = p.Rect.X - RenderCameraX;
 
                 Brush b;
@@ -281,6 +275,7 @@ private void DrawGround(Graphics g)
             for (int i = 0; i < _checkpoints.Count; i++)
             {
                 RectangleF c = _checkpoints[i].Rect;
+                if (!WorldRectVisible(c, 40f)) continue;
                 float cx = c.X - RenderCameraX;
 
                 Brush b = (_checkpoints[i].Id == _activeCheckpointId) ? Brushes.Lime : Brushes.Yellow;
@@ -335,6 +330,19 @@ private void DrawGround(Graphics g)
             }
         }
 
+        private void DrawPlatform(Graphics g, RectangleF platform, PlatformStyle style)
+        {
+            platform.X -= RenderCameraX;
+            if (platform.Right < 0 || platform.Left > ClientSize.Width) return;
+            WorldArt.DrawPlatform(g, platform, style);
+        }
+
+        private bool WorldRectVisible(RectangleF rect, float padding = 0f)
+        {
+            return rect.Right + padding >= RenderCameraX && rect.Left - padding <= RenderCameraX + ClientSize.Width
+                && rect.Bottom + padding >= 0 && rect.Top - padding <= ClientSize.Height;
+        }
+
         private void DrawStomper(Graphics g,Stomper stomper)
         {
             RectangleF body=stomper.Rect;
@@ -375,40 +383,42 @@ private void DrawGround(Graphics g)
             }
         }
 
-        private void DrawMainHud(Graphics g)
+        private void DrawLaser(Graphics g, LaserBeam laser)
         {
-            float meters = CurrentRunMeters();
-            string name = string.IsNullOrWhiteSpace(AppSettings.PlayerName) ? "Spieler" : AppSettings.PlayerName;
-
-            // HUD-Lines sammeln (damit Box automatisch passt)
-            _hudLines.Clear();
-            var lines = _hudLines;
-            if (CompactHud)
+            RectangleF r = laser.Rect;
+            float x = r.Left - RenderCameraX;
+            if (x + r.Width + 5 < 0 || x - 5 > ClientSize.Width) return;
+            bool warning = !laser.IsOn && laser.OffTime - laser.Timer <= Math.Min(0.18f, laser.OffTime * 0.35f);
+            Brush lamp = laser.IsOn ? Brushes.OrangeRed : warning ? Brushes.Gold : Brushes.SlateGray;
+            // End emitters are decoration; only the beam's existing rectangle collides.
+            g.FillRectangle(Brushes.DarkSlateGray, x - 4, r.Top - 3, 5, r.Height + 6);
+            g.FillRectangle(Brushes.DarkSlateGray, x + r.Width - 1, r.Top - 3, 5, r.Height + 6);
+            g.FillRectangle(lamp, x - 3, r.Top, 3, r.Height);
+            g.FillRectangle(lamp, x + r.Width, r.Top, 3, r.Height);
+            if (laser.IsOn)
             {
-                lines.Add(($"{meters:0.0}m | Stufe {_difficultyTier + 1}" + (AutoRunner ? " | Hardcore" : ""), Brushes.Cyan));
-                lines.Add(($"Score: {score} | Coins: {coinsCollected}", Brushes.Yellow));
-                lines.Add(($"CP: {checkpointsReached} | Tode: {deaths} | Events: {_eventsSurvivedThisRun}", Brushes.Lime));
+                g.FillRectangle(Brushes.OrangeRed, x, r.Top, r.Width, r.Height);
+                g.FillRectangle(Brushes.LightYellow, x, r.Top + r.Height * 0.35f, r.Width, Math.Max(1f, r.Height * 0.3f));
             }
             else
             {
-                lines.Add(("Spieler: " + name, Brushes.BlueViolet));
-                lines.Add(("Checkpoints: " + checkpointsReached, Brushes.Lime));
-                lines.Add(($"Meters: {meters:0.00}m | Stufe {_difficultyTier + 1}" + (AutoRunner ? " | Hardcore" : ""), Brushes.Yellow));
-                lines.Add(($"Score: {score}   Coins: {coinsCollected} (+{CoinExtraScore})   Tode: {deaths}", Brushes.Yellow));
-                lines.Add(("Bank-Coins: " + AppSettings.TotalCoins, Brushes.Silver));
-                lines.Add(("Events geschafft: " + _eventsSurvivedThisRun, Brushes.Cyan));
-                lines.Add(($"Tod-Strafe gesamt: -{_deathPenaltyApplied} | Nächster Tod: -{Math.Min((long)score,CalcDeathPenaltyThisDeath(deaths + 1))}", _neonRedBrush));
-                lines.Add(("BESTENLISTE (Top 3):", Brushes.Orange));
-
-                int show = Math.Min(3, _bestRuns.Count);
-                for (int i = 0; i < show; i++)
-                {
-                    var r = _bestRuns[i];
-                    lines.Add(($"{i + 1,2}. {TrimName(r.Name, 12),-12}  {r.Score,6}  ({r.Meters:0.00}m)", Brushes.Orange));
-                }
-                if (show == 0)
-                    lines.Add(("Noch keine Runs gespeichert.", Brushes.Orange));
+                for (float mark = x; mark < x + r.Width; mark += 8f)
+                    g.FillRectangle(warning ? Brushes.Goldenrod : Brushes.DimGray, mark, r.Top + r.Height * 0.5f - 1, Math.Min(4, x + r.Width - mark), 2);
+                float progress = Clamp(laser.Timer / Math.Max(0.001f, laser.OffTime), 0f, 1f);
+                g.FillRectangle(lamp, x, r.Bottom + 2, r.Width * progress, 2);
             }
+        }
+
+        private void DrawMainHud(Graphics g)
+        {
+            float meters = CurrentRunMeters();
+            // HUD-Lines sammeln (damit Box automatisch passt)
+            _hudLines.Clear();
+            var lines = _hudLines;
+            // Full HD bekommt dieselbe kompakte Anzeige: mehr Platz für die Strecke.
+            lines.Add(($"{meters:0.0}m | Stufe {_difficultyTier + 1}" + (AutoRunner ? " | Hardcore" : ""), Brushes.Cyan));
+            lines.Add(($"Score: {score} | Coins: {coinsCollected}", Brushes.Yellow));
+            lines.Add(($"CP: {checkpointsReached} | Tode: {deaths} | Events: {_eventsSurvivedThisRun}", Brushes.Lime));
 
             if (invulnTimer > 0f)
                 lines.Add(("Respawn-Schutz: " + invulnTimer.ToString("0.0") + "s", Brushes.Cyan));
@@ -552,14 +562,6 @@ private void DrawGround(Graphics g)
             g.DrawString(value, _dashUiCdFont, markerBrush, x + 178f - valueSize.Width, y);
         }
 
-        private string EventName(RunEventKind kind)
-        {
-            if (kind == RunEventKind.LaserPhase) return "Laser";
-            if (kind == RunEventKind.StomperPhase) return "Stomper";
-            if (kind == RunEventKind.Wind) return "Wind";
-            return "-";
-        }
-
         private string EventTitle(RunEventKind kind)
         {
             if (kind == RunEventKind.LaserPhase) return "LASER-PHASE";
@@ -568,28 +570,16 @@ private void DrawGround(Graphics g)
             return "EVENT";
         }
 
-        private string EventHint(RunEventKind kind)
+        private RectangleF EventBannerRect()
         {
-            if (kind == RunEventKind.LaserPhase) return "Laser kommen gehäuft";
-            if (kind == RunEventKind.StomperPhase) return "Stampfer kommen gehäuft";
-            if (kind == RunEventKind.Wind) return _windVel < 0f ? "Wind drückt nach links" : "Wind drückt nach rechts";
-            return "";
+            float width = Math.Min(280f, HudViewport.Width - HudEdgeSafeMargin * 2f);
+            return new RectangleF((HudViewport.Width - width) * 0.5f, HudEdgeSafeMargin, width, 54f);
         }
 
         private void DrawEventStatusWidget(Graphics g)
         {
-            if (_activeEvent == RunEventKind.None || _eventTimer <= 0f)
-                return;
-
-            float w = 360f;
-            float h = 66f;
-            float x = HudViewport.Width - w - HudEdgeSafeMargin;
-            float y = HudEdgeSafeMargin;
-
-            if (x < HudEdgeSafeMargin)
-                x = HudEdgeSafeMargin;
-
-            RectangleF rect = new RectangleF(x, y, w, h);
+            if (!EventBannerVisible) return;
+            RectangleF rect = EventBannerRect();
 
             var oldSmooth = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -604,19 +594,20 @@ private void DrawGround(Graphics g)
                 g.DrawPath(border, path);
             }
 
-            g.DrawString("EVENT AKTIV", _dashUiKeyFont, _dashUiCyanBrush, rect.X + 14f, rect.Y + 8f);
-            g.DrawString(EventTitle(_activeEvent), _dashUiFont, Brushes.White, rect.X + 14f, rect.Y + 27f);
-
-            string time = _eventTimer.ToString("0.0") + "s";
-            SizeF timeSize = g.MeasureString(time, _dashUiFont);
-            g.DrawString(time, _dashUiFont, _dashUiCyanBrush, rect.Right - timeSize.Width - 14f, rect.Y + 27f);
-
-            string hint = EventHint(_activeEvent);
-            SizeF hintSize = g.MeasureString(hint, _dashUiCdFont);
-            g.DrawString(hint, _dashUiCdFont, Brushes.Gainsboro, rect.Right - hintSize.Width - 14f, rect.Y + 8f);
-
-            float progress = Clamp(_eventTimer / EventDuration, 0f, 1f);
-            RectangleF barBack = new RectangleF(rect.X + 14f, rect.Bottom - 12f, rect.Width - 28f, 5f);
+            bool complete = !EventIsVisible;
+            string title = complete ? EventDoneTitle(_eventCompleteKind) : EventTitle(_activeEvent);
+            SizeF titleSize = g.MeasureString(title, _dashUiFont);
+            g.DrawString(title, _dashUiFont, Brushes.White, rect.X + (rect.Width - titleSize.Width) * 0.5f, rect.Top + 8f);
+            if (complete)
+            {
+                string reward = "+" + EventScoreReward(_eventCompleteKind) + " Score   +" + EventRewardCoins + " Coins";
+                SizeF rewardSize = g.MeasureString(reward, _dashUiCdFont);
+                g.DrawString(reward, _dashUiCdFont, _dashUiCyanBrush, rect.X + (rect.Width - rewardSize.Width) * 0.5f, rect.Top + 30f);
+                g.SmoothingMode = oldSmooth;
+                return;
+            }
+            float progress = RunEventProgress();
+            RectangleF barBack = new RectangleF(rect.X + 14f, rect.Bottom - 14f, rect.Width - 28f, 5f);
             RectangleF bar = new RectangleF(barBack.X, barBack.Y, barBack.Width * progress, barBack.Height);
 
             using (var back = new SolidBrush(Color.FromArgb(110, 35, 35, 35)))

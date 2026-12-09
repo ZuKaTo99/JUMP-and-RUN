@@ -13,7 +13,7 @@ namespace JUMP_and_RUN
         private void UpdateGame(float dt)
         {
             AutoRunner = AppSettings.AutoRun;
-            RunEventKind finishedEvent = RunEventKind.None;
+            RunEventKind finishedEvent = UpdateRunEvent(dt);
 
             _bgTime += dt;
             _lavaTime += dt;
@@ -30,19 +30,6 @@ namespace JUMP_and_RUN
             // Dash
             if (_dashCooldown > 0f) { _dashCooldown -= dt; if (_dashCooldown < 0f) _dashCooldown = 0f; }
             if (_dashTimer > 0f) { _dashTimer -= dt; if (_dashTimer < 0f) _dashTimer = 0f; }
-
-            // Mini-Event Timer
-            if (_eventTimer > 0f)
-            {
-                _eventTimer -= dt;
-                if (_eventTimer <= 0f)
-                {
-                    finishedEvent = _activeEvent;
-                    _eventTimer = 0f;
-                    _windVel = 0f;
-                    _eventHazardsPending = 0;
-                }
-            }
 
 
             if (invulnTimer > 0f)
@@ -415,7 +402,7 @@ namespace JUMP_and_RUN
                     if (_scoreX2Timer > 0f)
                         _bonusScore += (CoinBaseScore + CoinExtraScore);
 
-                    SpawnBurst(c.X + c.Width / 2f, c.Y + c.Height / 2f, 18, 55f, 190f, Color.Gold);
+                    SpawnBurst(c.X + c.Width / 2f, c.Y + c.Height / 2f, 6, 55f, 190f, Color.Gold);
                 }
             }
 
@@ -426,9 +413,7 @@ namespace JUMP_and_RUN
 
                 for (int i = 0; i < _hazards.Count; i++)
                 {
-                    RectangleF hr = _hazards[i].Rect;
-                    RectangleF shrunk = new RectangleF(hr.X + 2f, hr.Y + 2f, hr.Width - 4f, hr.Height - 4f);
-                    if (hurt.IntersectsWith(shrunk)) { hit = true; break; }
+                    if (HazardHits(hurt, _hazards[i])) { hit = true; break; }
                 }
 
                 if (!hit)
@@ -506,6 +491,7 @@ namespace JUMP_and_RUN
             if (finishedEvent != RunEventKind.None)
             {
                 _activeEvent = RunEventKind.None;
+                _eventSection = null;
                 if (!pendingGameOver)
                     FinishRunEvent(finishedEvent);
             }
@@ -547,6 +533,32 @@ namespace JUMP_and_RUN
                     mp.Rect = new RectangleF(mp.Rect.X, ny, mp.Rect.Width, mp.Rect.Height);
                 }
             }
+        }
+
+        private static bool HazardHits(RectangleF hurt, Hazard hazard)
+        {
+            RectangleF bounds = hazard.Rect;
+            bounds.Inflate(-2f, -2f);
+            if (bounds.Width <= 0 || bounds.Height <= 0 || !hurt.IntersectsWith(bounds)) return false;
+            if (hazard.Kind == HazardKind.Saw)
+            {
+                float rx = bounds.Width * 0.5f, ry = bounds.Height * 0.5f;
+                float cx = bounds.Left + rx, cy = bounds.Top + ry;
+                float dx = (cx - Math.Max(hurt.Left, Math.Min(cx, hurt.Right))) / rx;
+                float dy = (cy - Math.Max(hurt.Top, Math.Min(cy, hurt.Bottom))) / ry;
+                return dx * dx + dy * dy < 1f;
+            }
+            if (hazard.Kind == HazardKind.Spikes || hazard.Kind == HazardKind.CeilingSpikes || hazard.Kind == HazardKind.DropSpike)
+            {
+                // Widest triangle cross-section within the body's vertical overlap.
+                bool pointsUp = hazard.Kind == HazardKind.Spikes;
+                float y = pointsUp ? Math.Min(hurt.Bottom, bounds.Bottom) : Math.Max(hurt.Top, bounds.Top);
+                float half = bounds.Width * 0.5f;
+                float span = half * (pointsUp ? (y - bounds.Top) / bounds.Height : (bounds.Bottom - y) / bounds.Height);
+                float center = bounds.Left + half;
+                return hurt.Right > center - span && hurt.Left < center + span;
+            }
+            return true;
         }
 
         private void TriggerFallingPlatform(FallingPlatform platform)

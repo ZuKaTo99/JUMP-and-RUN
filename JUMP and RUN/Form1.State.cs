@@ -461,7 +461,7 @@ namespace JUMP_and_RUN
         private int _eventStartDeaths = 0;
         private int _eventHazardsPending = 0;
 
-        private const float EventDuration = 20.0f;
+        private const float EventDuration = 20.0f; // Nominal travel time defines section length, not an expiry clock.
         private const int EventRewardCoins = 5;
         private const float WindPush = 135f;
 
@@ -512,7 +512,6 @@ namespace JUMP_and_RUN
             else if (finished == RunEventKind.Wind) _windEventsDone++;
 
             ShowRunEventCompletePopup(finished, scoreBonus, coinBonus);
-            ShowToast("Event geschafft: +" + scoreBonus + " Score, +" + coinBonus + " Coins");
             SpawnBurst(playerX + playerW * 0.5f, playerY + playerH * 0.5f, 30, 85f, 280f, Color.Gold);
 
             UnlockAchievementIfReady(AchievementId.EventLaser1, _laserEventsDone >= 1);
@@ -591,38 +590,9 @@ namespace JUMP_and_RUN
 
             double r = _rng.NextDouble();
             // Mini-Events sollen als echte Phase spürbar sein, nicht nur als kurzer Einzelmoment.
-            if (r < 0.34) _activeEvent = RunEventKind.LaserPhase;
-            else if (r < 0.68) _activeEvent = RunEventKind.StomperPhase;
-            else _activeEvent = RunEventKind.Wind;
-
-            _eventTimer = EventDuration;
-            _eventStartDeaths = deaths;
-
-            if (_activeEvent == RunEventKind.Wind)
-            {
-                _windVel = (_rng.NextDouble() < 0.5) ? -WindPush : WindPush;
-                _eventHazardsPending = 0;
-            }
-            else
-            {
-                _windVel = 0f;
-                _eventHazardsPending = EventHazardTargetCount() + 3;
-            }
-
+            RunEventKind kind = r < 0.34 ? RunEventKind.LaserPhase : r < 0.68 ? RunEventKind.StomperPhase : RunEventKind.Wind;
             _nextEventAtMeters = metersNow + Rand(430f, 620f);
-
-            if (_activeEvent == RunEventKind.LaserPhase || _activeEvent == RunEventKind.StomperPhase)
-                _hazardCooldown = 0;
-
-            ShowRunEventPopup(_activeEvent);
-            SpawnBurst(playerX + playerW * 0.5f, playerY + playerH * 0.5f, 24, 75f, 260f, Color.Magenta);
-
-            // Beim Event-Start erzeugen wir bewusst etwas mehr Strecke nach vorne.
-            // Sonst sind die kommenden Plattformen oft schon vor dem Event normal befüllt und die Phase wirkt zu leer.
-            SpawnPlatformsUntil(cameraX + ClientSize.Width + SpawnAhead + 1300f);
-            int seeded = SeedRunEventHazards();
-            if (_eventHazardsPending > 0)
-                _eventHazardsPending = Math.Max(0, _eventHazardsPending - seeded);
+            PrepareRunEvent(kind);
         }
 
         private void TrySpawnPowerUpOnPlatform(RectangleF plat, float diff, SectionKind kind, bool isEnd)
@@ -876,6 +846,9 @@ namespace JUMP_and_RUN
 
         private class CheckpointSnapshot
         {
+            public EventSection Event;
+            public int EventStartDeaths, EventHazardsPending;
+            public float EventTimer, NextEventAtMeters;
             public float SpawnX, SpawnY;
             public RectangleF LastPlatform;
             public float LastPlatformTravelX, LastPlatformTravelY;

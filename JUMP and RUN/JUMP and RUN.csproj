@@ -58,10 +58,12 @@
     <Compile Include="AppBuildInfo.cs" />
     <Compile Include="AppSettings.cs" />
     <Compile Include="GameStorage.cs" />
+    <Compile Include="BackgroundFileWriter.cs" />
     <Compile Include="GameAudio.cs" />
     <Compile Include="FrameTimer.cs" />
     <Compile Include="GameWarmup.cs" />
     <Compile Include="GameArt.cs" />
+    <Compile Include="WorldArt.cs" />
     <Compile Include="Form1.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -77,6 +79,7 @@
       <DependentUpon>Form1.cs</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Form1.Events.cs" />
     <Compile Include="Form1.Designer.cs">
       <DependentUpon>Form1.cs</DependentUpon>
     </Compile>
@@ -149,6 +152,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Assets\platform-kit-v1.png">
+      <LogicalName>JUMP_and_RUN.platform-kit-v1.png</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="Assets\maintenance-factory-panorama-v1.png">
       <LogicalName>JUMP_and_RUN.maintenance-factory-panorama-v1.png</LogicalName>
     </EmbeddedResource>

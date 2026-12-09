@@ -216,9 +216,16 @@ internal static partial class RegressionTests
                 Expect(badge.Bottom + 5 <= dash.Top, "SHIFT badge overlaps dash button");
                 Expect(dash.Bottom * scale <= size.Height, "Dash outside viewport");
                 float maxWidth = (float)Get(game, "MainHudMaxWidth");
+                RectangleF banner=(RectangleF)Call(game,"EventBannerRect");
+                Near(banner.Left+banner.Width*0.5f,viewport.Width*0.5f,"Event banner is not centered");
+                Expect(banner.Top>=0 && banner.Bottom<100,"Event banner is not at the top");
+                var bannerGlow=banner;bannerGlow.Inflate(8,8);
                 float gapX = (8 + maxWidth + 8) * scale;
                 for (int y = (int)(12 * scale); y < (int)(Math.Min(mainBottom, 232) * scale); y++)
+                {
+                    if(bannerGlow.Contains(gapX/scale,y/scale))continue;
                     Expect(bitmap.GetPixel((int)gapX, y).ToArgb() == Color.FromArgb(8, 8, 20).ToArgb(), "HUD panels paint over their separating gap at " + size);
+                }
                 foreach (object line in lines)
                 {
                     string text = (string)line.GetType().GetField("Item1").GetValue(line);

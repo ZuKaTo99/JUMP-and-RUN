@@ -170,6 +170,8 @@ namespace JUMP_and_RUN
             ResetRenderInterpolation();
 
             float shift = RebaseShift;
+            _eventSection?.Shift(-shift);
+            _checkpointSnapshot?.Event?.Shift(-shift);
 
             playerX -= shift;
             spawnX -= shift;

@@ -321,6 +321,7 @@ namespace JUMP_and_RUN
 
         private void TrySpawnObstaclePack(RectangleF plat, float diff, SectionKind kind)
         {
+            if (_eventSection != null && _activeEvent != RunEventKind.Wind && !EventPlatformAllowed(plat)) return;
             bool eventHazardPhase = _activeEvent == RunEventKind.LaserPhase || _activeEvent == RunEventKind.StomperPhase;
 
             // Cooldown tickt schneller je Tier. Während einer Event-Phase darf er nicht mehrere Plattformen ausbremsen.
@@ -702,6 +703,7 @@ namespace JUMP_and_RUN
                 Timer = eventLaser ? Rand(offT * 0.60f, offT) : Rand(0f, offT),
                 IsOn = false
             });
+            RegisterEventHazard(rect, RunEventKind.LaserPhase);
         }
 
         private void SpawnStomper(RectangleF plat, float diff, SectionKind kind)
@@ -769,6 +771,7 @@ namespace JUMP_and_RUN
                 DropTime = dropT,
                 RiseTime = riseT
             });
+            RegisterEventHazard(downRect, RunEventKind.StomperPhase);
         }
 
         // -------------------------------------------------
@@ -999,6 +1002,7 @@ private void TrySpawnTopRouteBonus(RectangleF plat, float diff, bool coinRush)
         }
         private bool TrySpawnCurrentEventHazard(RectangleF plat, float diff, SectionKind kind)
         {
+            if (!EventPlatformAllowed(plat)) return false;
             if (_activeEvent == RunEventKind.LaserPhase)
             {
                 int before = _lasers.Count;
@@ -1051,7 +1055,8 @@ private void TrySpawnTopRouteBonus(RectangleF plat, float diff, bool coinRush)
             _hazardCooldown = 0;
 
             float minX = Math.Max(playerX + 180f, cameraX + ClientSize.Width * 0.30f);
-            float maxX = cameraX + ClientSize.Width + SpawnAhead + 1300f;
+            float maxX = _eventSection == null ? cameraX + ClientSize.Width + SpawnAhead
+                : Math.Min(_eventSection.GenerationEndX, cameraX + ClientSize.Width + SpawnAhead);
 
             int wanted = EventHazardTargetCount() - CountCurrentEventHazardsAhead(minX, maxX);
             if (wanted <= 0) return 0;

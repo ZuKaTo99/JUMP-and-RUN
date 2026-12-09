@@ -44,6 +44,9 @@ namespace JUMP_and_RUN
             _airDashesLeft = 1;
 
             _activeEvent = RunEventKind.None;
+            _eventSection = null;
+            _eventCompleteTimer = 0f;
+            _eventCompleteKind = RunEventKind.None;
             _eventTimer = 0f;
             _nextEventAtMeters = 260f;
             _windVel = 0f;
@@ -453,6 +456,11 @@ namespace JUMP_and_RUN
                 ChunksSinceHard = _chunksSinceHard,
                 HazardCooldown = _hazardCooldown
             };
+            snap.Event = _eventSection?.Clone();
+            snap.EventStartDeaths = _eventStartDeaths;
+            snap.EventTimer = _eventTimer;
+            snap.EventHazardsPending = _eventHazardsPending;
+            snap.NextEventAtMeters = _nextEventAtMeters;
 
             for (int i = 1; i < _platforms.Count; i++)
             {
@@ -572,11 +580,14 @@ namespace JUMP_and_RUN
             _dashTimer = 0f;
             _airDashesLeft = 1;
 
-            _activeEvent = RunEventKind.None;
-            _eventTimer = 0f;
+            _eventSection = _checkpointSnapshot.Event?.Clone();
+            _activeEvent = _eventSection == null ? RunEventKind.None : _eventSection.Kind;
+            _eventTimer = _eventSection == null ? 0f : _checkpointSnapshot.EventTimer;
             _windVel = 0f;
-            _eventHazardsPending = 0;
-            _eventStartDeaths = deaths;
+            _eventHazardsPending = _eventSection == null ? 0 : _checkpointSnapshot.EventHazardsPending;
+            _eventStartDeaths = _checkpointSnapshot.EventStartDeaths;
+            _nextEventAtMeters = _checkpointSnapshot.NextEventAtMeters;
+            _eventCompleteTimer = 0f;
 
             _platforms.Add(ground);
 
