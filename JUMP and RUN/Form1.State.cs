@@ -119,7 +119,6 @@ namespace JUMP_and_RUN
 
         // Toast / Summary Fonts (im Render keine neuen Fonts erstellen)
         private readonly Font _toastFont = new Font("Consolas", 12, FontStyle.Bold);
-        private readonly Font _summaryFont = new Font("Consolas", 10, FontStyle.Bold);
         private readonly SolidBrush _toastBgBrush = new SolidBrush(Color.FromArgb(165, 0, 0, 0));
 
         // Background Cache (weniger GDI/GC Druck -> weniger Micro-Stutter)
@@ -393,8 +392,8 @@ namespace JUMP_and_RUN
         private string _toastText = "";
         private float _toastTimer = 0f;
 
-        // Run-Summary Overlay (kurz & clean)
-        private struct RunSummary
+        // Snapshot for the paused result screen.
+        internal struct RunSummary
         {
             public float Meters;
             public int Score;
@@ -408,7 +407,6 @@ namespace JUMP_and_RUN
         }
 
         private RunSummary _lastSummary;
-        private float _summaryTimer = 0f;
 
 
         private const float MagnetDuration = 8.0f;
@@ -564,7 +562,9 @@ namespace JUMP_and_RUN
                 _airDashesLeft--;
             }
 
-            _dashDir = AutoRunner ? 1 : (rightHeld ? 1 : leftHeld ? -1 : 1);
+            _dashDir = AutoRunner ? 1 : rightHeld!=leftHeld ? (rightHeld?1:-1)
+                : Math.Abs(velX)>5f ? Math.Sign(velX) : (_runnerFacesLeft?-1:1);
+            _runnerFacesLeft = _dashDir < 0;
 
             _dashTimer = DashDuration;
             _dashCooldown = DashCooldownTime;
@@ -597,34 +597,17 @@ namespace JUMP_and_RUN
 
         private void TrySpawnPowerUpOnPlatform(RectangleF plat, float diff, SectionKind kind, bool isEnd)
         {
-            if (isEnd) return;
-            if (plat.X - runStartX < 950f) return;
-            if (plat.Width < 200f) return;
-
-            if (plat.X < _lastPowerupPlacedAtX + 650f) return;
-
-            float chance = 0.015f + diff * 0.020f;
-            if (kind == SectionKind.Hard) chance *= 1.25f;
-            if (_rng.NextDouble() > chance) return;
-
-            double r = _rng.NextDouble();
-
-            // Mini-Events: hier wird bewusst stark gewichtet, damit es sich wirklich nach "Phase" anfühlt
-            if (_activeEvent == RunEventKind.LaserPhase)
-                r = r * 0.42;                 // landet fast immer im Laser-Bereich
-            else if (_activeEvent == RunEventKind.StomperPhase)
-                r = 0.42 + (r * 0.26);        // landet fast immer im Stomper-Bereich
-
-            PowerUpKind k;
-            if (r < 0.45) k = PowerUpKind.Shield;
-            else if (r < 0.75) k = PowerUpKind.Magnet;
-            else k = PowerUpKind.ScoreX2;
+            if (!isEnd || plat.X - runStartX < 2200f || plat.Width < 200f) return;
+            if (plat.X < _lastPowerupPlacedAtX + 4500f) return;
+            PowerUpKind k = _encounterKind == EncounterKind.TimingGates ? PowerUpKind.Shield
+                : _encounterKind == EncounterKind.Recovery ? PowerUpKind.Magnet
+                : _encounterSerial % 2 == 0 ? PowerUpKind.ScoreX2 : PowerUpKind.Shield;
 
             float s = 22f;
-            float x = plat.X + plat.Width * Rand(0.35f, 0.75f) - s / 2f;
+            float x = plat.X + plat.Width * 0.65f - s / 2f;
             x = Clamp(x, plat.X + 40f, plat.Right - 40f - s);
 
-            float y = plat.Y - Rand(40f, 77f);
+            float y = plat.Y - 33f;
             RectangleF rect = new RectangleF(x, y, s, s);
             if (!PickupSpaceClear(rect)) return;
 
@@ -846,6 +829,9 @@ namespace JUMP_and_RUN
 
         private class CheckpointSnapshot
         {
+            public EncounterKind LastEncounter;
+            public int EncounterSerial, SectionsSinceRecovery;
+            public int DirectorStage;
             public EventSection Event;
             public int EventStartDeaths, EventHazardsPending;
             public float EventTimer, NextEventAtMeters;

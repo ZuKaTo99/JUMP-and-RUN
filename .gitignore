@@ -31,3 +31,9 @@ Desktop.ini
 
 # Isolated regression results
 TestResults/
+
+# Lokale Arbeitsnotizen und vorläufige Release-Ausgaben
+/ARBEITSSTAND.txt
+/JUMP_AND_RUN_INFO.txt
+/ReleaseNotes/
+/Releases/

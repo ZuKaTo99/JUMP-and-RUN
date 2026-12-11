@@ -24,6 +24,8 @@ namespace JUMP_and_RUN
 
         private float MainRouteLandingClearance(RectangleF destination)
         {
+            int upperIndex = _topPlatforms.IndexOf(destination);
+            if (upperIndex > 0) return LandingClearanceFromLink(_topPlatforms[upperIndex - 1], destination);
             if (!_platforms.Contains(destination)) return HazardEdgeClearance;
             RectangleF previous = RectangleF.Empty;
             float travelX = 0f, travelY = 0f; bool falling = false;
@@ -132,7 +134,11 @@ namespace JUMP_and_RUN
 
             var clearance = bounds;
             clearance.Inflate(5f, 5f);
-            if (IntersectsPickup(clearance)) return false;
+            // Auch nachträglich eingesetzte Eventgefahren müssen den Körper
+            // beim Einsammeln freilassen, nicht nur das kleine Pickup-Rechteck.
+            var pickupClearance = bounds;
+            pickupClearance.Inflate(playerW * 0.5f - 5f, playerH * 0.5f - 5f);
+            if (IntersectsPickup(pickupClearance)) return false;
 
             foreach (var obstacle in ObstacleBounds())
                 if (clearance.IntersectsWith(obstacle)) return false;

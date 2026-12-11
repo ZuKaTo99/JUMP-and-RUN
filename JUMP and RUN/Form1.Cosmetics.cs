@@ -38,6 +38,21 @@ namespace JUMP_and_RUN
         private Pen _trailPen;
         private ImageAttributes _runnerTint;
         private bool _runnerFacesLeft;
+        private float _landingPoseTimer,_landingPoseStrength,_takeoffPoseTimer;
+
+        private void UpdateRunnerPose(float dt)
+        {
+            _landingPoseTimer=Math.Max(0f,_landingPoseTimer-dt);
+            _takeoffPoseTimer=Math.Max(0f,_takeoffPoseTimer-dt);
+        }
+        private void OnRunnerLanded(float speed)
+        {
+            if(speed<180f)return;
+            _landingPoseTimer=0.16f;_landingPoseStrength=Clamp((speed-140f)/700f,0.25f,1f);
+            _takeoffPoseTimer=0f;
+            GameAudio.Play(GameSound.Landing);
+            SpawnBurst(playerX+playerW*0.5f,playerY+playerH,8,25f,85f,Color.FromArgb(180,170,215,235));
+        }
 
         private SolidBrush _auraFillBrush;
         private Pen _auraRingPen;
@@ -210,11 +225,15 @@ namespace JUMP_and_RUN
                 g.DrawEllipse(_auraRingPen, sx - pad, sy - pad, playerW + pad * 2f, playerH + pad * 2f);
             }
 
-            if (velX < -5f) _runnerFacesLeft = true;
-            else if (velX > 5f) _runnerFacesLeft = false;
             int frame = _dashTimer > 0f ? 7 : !onGround ? (velY < 0f ? 5 : 6)
                 : Math.Abs(velX) > 25f ? (int)(_bgTime * 12f) % 4 : 4;
-            GameArt.DrawRunner(g, new RectangleF(sx, sy, playerW, playerH), frame, _runnerFacesLeft, _runnerTint, _tri3);
+            float squash=_landingPoseTimer/0.16f*_landingPoseStrength;
+            float stretch=_takeoffPoseTimer/0.10f;
+            float scaleX=1f+squash*0.15f-stretch*0.08f;
+            float scaleY=1f-squash*0.18f+stretch*0.13f;
+            if(!onGround && _takeoffPoseTimer<=0f){scaleX*=0.97f;scaleY*=1.04f;}
+            float lean=_dashTimer>0f?_dashDir*7f:Clamp(velX/Math.Max(1f,_currentSpeed),-1f,1f)*3f;
+            GameArt.DrawRunnerPose(g,new RectangleF(sx,sy,playerW,playerH),frame,_runnerFacesLeft,_runnerTint,_tri3,scaleX,scaleY,lean);
         }
 
         private static Color LerpColor(Color a, Color b, float t)

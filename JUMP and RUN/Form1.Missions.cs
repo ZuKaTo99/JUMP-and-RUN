@@ -13,8 +13,9 @@ namespace JUMP_and_RUN
             Coins100,
             Events2,
             NoDeath1000,
-            Dash20,
-            PowerUps3
+            Checkpoints3,
+            PowerUps3,
+            BonusFinish1
         }
 
         private sealed class RunMissionState
@@ -28,19 +29,22 @@ namespace JUMP_and_RUN
 
         private readonly List<RunMissionState> _runMissions = new List<RunMissionState>();
         private int _runMissionsCompletedThisRun = 0;
+        private int _bonusRoutesFinished;
 
         private void StartNewRunMissions()
         {
             _runMissions.Clear();
             _runMissionsCompletedThisRun = 0;
+            _bonusRoutesFinished = 0;
 
             var pool = new List<RunMissionKind>
             {
                 RunMissionKind.Coins100,
                 RunMissionKind.Events2,
                 RunMissionKind.NoDeath1000,
-                RunMissionKind.Dash20,
-                RunMissionKind.PowerUps3
+                RunMissionKind.Checkpoints3,
+                RunMissionKind.PowerUps3,
+                RunMissionKind.BonusFinish1
             };
 
             int missionCount = Math.Min(3, pool.Count);
@@ -73,7 +77,6 @@ namespace JUMP_and_RUN
                 if (mission.Kind == RunMissionKind.NoDeath1000 && (deaths > 0 || pendingGameOver))
                 {
                     mission.Failed = true;
-                    ShowToast("Mission verfehlt: 1000m ohne Tod");
                     continue;
                 }
 
@@ -103,7 +106,6 @@ namespace JUMP_and_RUN
             RecomputeScoreNow();
 
             ShowRunMissionCompletePopup(mission);
-            ShowToast("Mission geschafft: +" + mission.RewardScore + " Score, +" + mission.RewardCoins + " Coins");
             SpawnBurst(playerX + playerW * 0.5f, playerY + playerH * 0.5f, 26, 75f, 240f, Color.LimeGreen);
         }
 
@@ -115,16 +117,17 @@ namespace JUMP_and_RUN
 
         private int MissionRewardScore(RunMissionKind kind)
         {
-            if (kind == RunMissionKind.NoDeath1000) return 350;
-            if (kind == RunMissionKind.Events2) return 300;
-            return 200;
+            if (kind == RunMissionKind.NoDeath1000) return 1500;
+            if (kind == RunMissionKind.Events2) return 900;
+            return 500;
         }
 
         private int MissionRewardCoins(RunMissionKind kind)
         {
-            if (kind == RunMissionKind.NoDeath1000) return 6;
-            if (kind == RunMissionKind.Events2) return 5;
-            return 3;
+            if (kind == RunMissionKind.NoDeath1000) return 50;
+            if (kind == RunMissionKind.Events2) return 30;
+            if (kind == RunMissionKind.Checkpoints3) return 20;
+            return 15;
         }
 
         private int MissionTarget(RunMissionKind kind)
@@ -132,7 +135,8 @@ namespace JUMP_and_RUN
             if (kind == RunMissionKind.Coins100) return 100;
             if (kind == RunMissionKind.Events2) return 2;
             if (kind == RunMissionKind.NoDeath1000) return 1000;
-            if (kind == RunMissionKind.Dash20) return 20;
+            if (kind == RunMissionKind.Checkpoints3) return 3;
+            if (kind == RunMissionKind.BonusFinish1) return 1;
             if (kind == RunMissionKind.PowerUps3) return 3;
             return 1;
         }
@@ -142,7 +146,8 @@ namespace JUMP_and_RUN
             if (kind == RunMissionKind.Coins100) return _coinsPickedUpThisRun;
             if (kind == RunMissionKind.Events2) return _eventsSurvivedThisRun;
             if (kind == RunMissionKind.NoDeath1000) return deaths == 0 ? (int)metersNow : 0;
-            if (kind == RunMissionKind.Dash20) return _dashCount;
+            if (kind == RunMissionKind.Checkpoints3) return _checkpointStreak;
+            if (kind == RunMissionKind.BonusFinish1) return _bonusRoutesFinished;
             if (kind == RunMissionKind.PowerUps3) return _magnetPickups + _shieldPickups + _scoreX2Pickups;
             return 0;
         }
@@ -152,7 +157,8 @@ namespace JUMP_and_RUN
             if (kind == RunMissionKind.Coins100) return "Sammle 100 Coins";
             if (kind == RunMissionKind.Events2) return "Überlebe 2 Events";
             if (kind == RunMissionKind.NoDeath1000) return "Erreiche 1000m ohne Tod";
-            if (kind == RunMissionKind.Dash20) return "Nutze Dash 20x";
+            if (kind == RunMissionKind.Checkpoints3) return "Erreiche 3 Checkpoints in Folge";
+            if (kind == RunMissionKind.BonusFinish1) return "Schließe einen Bonusweg ab";
             if (kind == RunMissionKind.PowerUps3) return "Sammle 3 PowerUps";
             return "Mission";
         }
@@ -162,7 +168,8 @@ namespace JUMP_and_RUN
             if (kind == RunMissionKind.Coins100) return "100 Coins";
             if (kind == RunMissionKind.Events2) return "2 Events überleben";
             if (kind == RunMissionKind.NoDeath1000) return "1000m ohne Tod";
-            if (kind == RunMissionKind.Dash20) return "20x Dash";
+            if (kind == RunMissionKind.Checkpoints3) return "3 Checkpoints in Folge";
+            if (kind == RunMissionKind.BonusFinish1) return "1 Bonusabschluss";
             if (kind == RunMissionKind.PowerUps3) return "3 PowerUps";
             return "Mission";
         }

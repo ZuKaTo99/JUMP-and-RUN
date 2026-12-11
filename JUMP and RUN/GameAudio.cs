@@ -5,7 +5,7 @@ using System.Media;
 
 namespace JUMP_and_RUN
 {
-    internal enum GameSound { Jump, Dash, Coin, PowerUp, Checkpoint, Death, Success }
+    internal enum GameSound { Jump, Dash, Coin, PowerUp, Checkpoint, Death, Success, Landing }
 
     internal static class GameAudio
     {
@@ -70,6 +70,7 @@ namespace JUMP_and_RUN
                 case GameSound.Checkpoint: start = 700; end = 1000; duration = 0.20; break;
                 case GameSound.Death: start = 360; end = 90; duration = 0.24; break;
                 case GameSound.Success: start = 660; end = 1320; duration = 0.22; break;
+                case GameSound.Landing: start=135;end=55;duration=0.075;break;
             }
             const int sampleRate = 22050;
             int count = (int)(duration * sampleRate);
@@ -82,13 +83,28 @@ namespace JUMP_and_RUN
                 writer.Write((short)2); writer.Write((short)16);
                 writer.Write(System.Text.Encoding.ASCII.GetBytes("data")); writer.Write(count * 2);
                 double phase = 0;
+                double melodyPhase=0;
+                uint noise=(uint)(sound+1)*747796405u;
                 double gain = Math.Max(0, Math.Min(100, volume)) / 100.0 * 0.18 * short.MaxValue;
                 for (int i = 0; i < count; i++)
                 {
                     double t = i / (double)(count - 1);
                     phase += 2 * Math.PI * (start + (end - start) * t) / sampleRate;
+                    noise^=noise<<13;noise^=noise>>17;noise^=noise<<5;
+                    double random=(noise/(double)uint.MaxValue)*2-1;
                     double envelope = Math.Sin(Math.PI * t);
-                    writer.Write((short)(Math.Sin(phase) * envelope * gain));
+                    double wave=Math.Sin(phase)*0.78+Math.Sin(phase*2)*0.16+Math.Sin(phase*3)*0.06;
+                    if(sound==GameSound.Dash)wave=random*0.65+Math.Sin(phase)*0.35;
+                    else if(sound==GameSound.Landing){wave=random*0.3+Math.Sin(phase)*0.7;envelope=Math.Pow(1-t,2)*Math.Min(1,t*20);}
+                    else if(sound==GameSound.Coin)wave=Math.Sin(phase)*0.65+Math.Sin(phase*1.5)*0.35;
+                    else if(sound==GameSound.Death)wave=Math.Sin(phase+Math.Sin(phase*0.5)*2)*0.8+random*0.2;
+                    else if(sound==GameSound.Success || sound==GameSound.Checkpoint)
+                    {
+                        int note=Math.Min(2,(int)(t*3));double ratio=note==0?1:note==1?1.25:1.5;
+                        melodyPhase+=2*Math.PI*(start+(end-start)*t)*ratio/sampleRate;
+                        wave=Math.Sin(melodyPhase)*0.7+Math.Sin(melodyPhase*2)*0.3;
+                    }
+                    writer.Write((short)(wave * envelope * gain));
                 }
                 return stream.ToArray();
             }

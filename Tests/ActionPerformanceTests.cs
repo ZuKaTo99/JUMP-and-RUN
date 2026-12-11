@@ -26,12 +26,22 @@ internal static partial class RegressionTests
             var handle=owner.Handle;
             object timer=Activator.CreateInstance(GameType("FrameTimer"),Flags,null,new object[]{owner},null);
             int calls=0,wrongThread=0,uiThread=Thread.CurrentThread.ManagedThreadId;
-            EventHandler tick=(_,__)=>{calls++;if(Thread.CurrentThread.ManagedThreadId!=uiThread)wrongThread++;};
+            bool stopAfterFirst=true;
+            EventHandler tick=(_,__)=>
+            {
+                calls++;if(Thread.CurrentThread.ManagedThreadId!=uiThread)wrongThread++;
+                // DoEvents kann selbst länger als ein Bild dauern. Währenddessen
+                // neu fällige Ticks sind kein Rückstau aus der blockierten Zeit.
+                if(stopAfterFirst){stopAfterFirst=false;Call(timer,"Stop");}
+            };
             timer.GetType().GetEvent("Tick",Flags).AddEventHandler(timer,tick);
             try
             {
                 Call(timer,"Start"); Thread.Sleep(100);
+                var ready=Stopwatch.StartNew();
+                while((int)Get(timer,"_queued")==0 && ready.ElapsedMilliseconds<2000)Thread.Sleep(10);
                 Expect(calls==0,"Clock ran gameplay on its worker thread");
+                Expect((int)Get(timer,"_queued")!=0,"Clock did not retain one pending UI callback");
                 Application.DoEvents(); Expect(calls==1,"Clock queued a backlog while the UI was blocked");
                 Call(timer,"Stop"); int stopped=calls;
                 Thread.Sleep(40); Application.DoEvents(); Expect(calls==stopped,"Clock ticked after pause");

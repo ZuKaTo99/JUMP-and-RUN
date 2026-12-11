@@ -7,6 +7,7 @@ using System.Text;
 
 namespace JUMP_and_RUN
 {
+    public enum RunMode {Unknown,Normal,Hardcore}
     public class HighscoreEntry
     {
         public string Name { get; set; } = "Spieler";
@@ -22,6 +23,7 @@ namespace JUMP_and_RUN
 
         // alte Datei hatte ggf. anderes Format
         public bool IsLegacy { get; set; }
+        public RunMode Mode {get;set;}
 
         internal string SourceLine;
         internal bool Deleted;
@@ -79,6 +81,9 @@ namespace JUMP_and_RUN
             }
         }
 
+        public static List<HighscoreEntry> LoadTopForMode(int keep,RunMode mode)
+            => SortByScore(LoadAll().Where(run=>run.Mode==mode)).Take(Math.Max(1,keep)).ToList();
+
         // Backwards-Compat
         public static void AddRun(string name, int score, float meters)
         {
@@ -86,6 +91,9 @@ namespace JUMP_and_RUN
         }
 
         public static void AddRun(string name, int score, float meters, int coinsThisRun, int deathsThisRun)
+            => AddRun(name,score,meters,coinsThisRun,deathsThisRun,RunMode.Unknown);
+
+        public static void AddRun(string name, int score, float meters, int coinsThisRun, int deathsThisRun,RunMode mode)
         {
             if (float.IsNaN(meters) || float.IsInfinity(meters)) return;
 
@@ -106,7 +114,8 @@ namespace JUMP_and_RUN
                         Coins = Math.Max(0, coinsThisRun),
                         Deaths = Math.Max(0, deathsThisRun),
                         TimeUtcTicks = DateTime.UtcNow.Ticks,
-                        IsLegacy = false
+                        IsLegacy = false,
+                        Mode=Enum.IsDefined(typeof(RunMode),mode)?mode:RunMode.Unknown
                     };
 
                     var lines = ReadLines_NoLock();
@@ -242,7 +251,7 @@ namespace JUMP_and_RUN
             string coins = e.Coins.ToString(CultureInfo.InvariantCulture);
             string deaths = e.Deaths.ToString(CultureInfo.InvariantCulture);
 
-            return $"{name}|{score}|{meters}|{ticks}|{coins}|{deaths}";
+            return $"{name}|{score}|{meters}|{ticks}|{coins}|{deaths}|{e.Mode}";
         }
 
         private static bool TryParseLine(string line, out HighscoreEntry entry)
@@ -337,7 +346,8 @@ namespace JUMP_and_RUN
                     Coins = Math.Max(0, coins),
                     Deaths = Math.Max(0, deaths),
                     TimeUtcTicks = ticks,
-                    IsLegacy = ticks == 0
+                    IsLegacy = ticks == 0,
+                    Mode=parts.Count>=7 && Enum.TryParse(parts[6],true,out RunMode mode) && Enum.IsDefined(typeof(RunMode),mode)?mode:RunMode.Unknown
                 };
                 return true;
             }

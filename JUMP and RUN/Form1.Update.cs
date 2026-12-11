@@ -12,7 +12,8 @@ namespace JUMP_and_RUN
     {
         private void UpdateGame(float dt)
         {
-            AutoRunner = AppSettings.AutoRun;
+            if(_runResultPending || _runResultOpen)return;
+            UpdateRunnerPose(dt);
             RunEventKind finishedEvent = UpdateRunEvent(dt);
 
             _bgTime += dt;
@@ -20,7 +21,6 @@ namespace JUMP_and_RUN
 
             // kleine HUD/Overlay Timer
             if (_toastTimer > 0f) { _toastTimer -= dt; if (_toastTimer < 0f) _toastTimer = 0f; }
-            if (_summaryTimer > 0f) { _summaryTimer -= dt; if (_summaryTimer < 0f) _summaryTimer = 0f; }
 
             // PowerUp-Timer
             if (_magnetTimer > 0f) { _magnetTimer -= dt; if (_magnetTimer < 0f) _magnetTimer = 0f; }
@@ -170,6 +170,10 @@ namespace JUMP_and_RUN
             if (_dashTimer > 0f)
                 movementVelX += _dashDir * DashExtraSpeed;
 
+            if(_dashTimer>0f)_runnerFacesLeft=_dashDir<0;
+            else if(velX < -5f)_runnerFacesLeft=true;
+            else if(velX > 5f)_runnerFacesLeft=false;
+
             // Sprung
             if (jumpBufferTimer > 0f)
             {
@@ -177,6 +181,7 @@ namespace JUMP_and_RUN
                 {
                     velY = -JumpImpulse;
                     GameAudio.Play(GameSound.Jump);
+                    _takeoffPoseTimer=0.10f;_landingPoseTimer=0f;
                     onGround = false;
                     coyoteTimer = 0f;
 
@@ -190,6 +195,7 @@ namespace JUMP_and_RUN
                     airJumpsLeft--;
                     velY = -DoubleJumpImpulse;
                     GameAudio.Play(GameSound.Jump);
+                    _takeoffPoseTimer=0.10f;_landingPoseTimer=0f;
 
                     SpawnBurst(playerX + playerW * 0.5f, playerY + playerH * 0.6f, 12, 45f, 160f, Color.FromArgb(220, 255, 255, 255));
                     jumpBufferTimer = 0f;
@@ -211,6 +217,8 @@ namespace JUMP_and_RUN
             velY += gravityThisFrame * dt;
 
             float prevY = playerY;
+            bool wasAirborne=!onGround;
+            float landingSpeed=velY;
 
             // X
             playerX += movementVelX * dt;
@@ -224,6 +232,7 @@ namespace JUMP_and_RUN
 
             if (!onGround)
                 TrySnapToGround();
+            if(wasAirborne && onGround)OnRunnerLanded(landingSpeed);
 
             // nicht hinter den linken Bildschirmrand zurück
             if (!AutoRunner)
@@ -338,7 +347,8 @@ namespace JUMP_and_RUN
                 if (!hurt.IntersectsWith(b.Rect)) continue;
 
                 _topBonuses.RemoveAt(i);
-                GameAudio.Play(GameSound.Coin);
+                _bonusRoutesFinished++;
+                GameAudio.Play(GameSound.Success);
                 _checkpointSnapshot?.TopBonuses.RemoveAll(savedBonus => savedBonus.Id == b.Id);
 
                 if (b.Coins > 0)
@@ -356,21 +366,14 @@ namespace JUMP_and_RUN
                 if (b.Perk == TopBonusPerk.Magnet)
                 {
                     ActivatePowerUp(PowerUpKind.Magnet, b.PerkDuration);
-                    ShowToast($"Top-Route Bonus: +{b.Coins} Coins +{b.ScoreBonus} Score (Magnet)");
                 }
                 else if (b.Perk == TopBonusPerk.ScoreX2)
                 {
                     ActivatePowerUp(PowerUpKind.ScoreX2, b.PerkDuration);
-                    ShowToast($"Top-Route Bonus: +{b.Coins} Coins +{b.ScoreBonus} Score (x2)");
                 }
                 else if (b.Perk == TopBonusPerk.Shield)
                 {
                     ActivatePowerUp(PowerUpKind.Shield, 0f);
-                    ShowToast($"Top-Route Bonus: +{b.Coins} Coins +{b.ScoreBonus} Score (Shield)");
-                }
-                else
-                {
-                    ShowToast($"Top-Route Bonus: +{b.Coins} Coins +{b.ScoreBonus} Score");
                 }
 
                 SpawnBurst(b.Rect.X + b.Rect.Width / 2f, b.Rect.Y + b.Rect.Height / 2f, 26, 65f, 220f, Color.Magenta);

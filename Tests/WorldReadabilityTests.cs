@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using JUMP_and_RUN;
 
 internal static partial class RegressionTests
@@ -120,7 +121,7 @@ internal static partial class RegressionTests
                 Expect(bitmap.GetPixel(450,98).A==0 && bitmap.GetPixel(450,122).A==0,"Platform art extends beyond collision height");
             }
             game.ClientSize=new Size(1920,1080);
-            foreach(int theme in new[]{0,1,2})
+            foreach(int theme in Enumerable.Range(0,8))
             {
                 Set(game,"_bgTheme",theme);Set(game,"_difficultyTier",theme);
                 Set(game,"farthestX",(float)Get(game,"runStartX")+(theme*300+20)*50f);

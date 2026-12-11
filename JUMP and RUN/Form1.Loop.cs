@@ -14,6 +14,7 @@ namespace JUMP_and_RUN
         private bool _gameStarted;
         private bool _gameHasFocus;
         private bool _pauseMenuOpen;
+        private bool _focusPausePending, _focusPauseQueued;
         private bool _timerResolutionActive;
         private bool _hasRenderSample;
         private float _previousPlayerX, _previousPlayerY, _previousCameraX;
@@ -29,6 +30,29 @@ namespace JUMP_and_RUN
         }
 
         private void ResetRenderInterpolation() => _hasRenderSample = false;
+        private void HandleGameDeactivation()
+        {
+            _gameHasFocus=false;
+            if(_gameStarted && !_pauseMenuOpen && !_runResultOpen && !_runResultPending)
+                _focusPausePending=true;
+            PauseGameLoop();
+        }
+
+        private void HandleGameActivation()
+        {
+            _gameHasFocus=true;
+            if(!_focusPausePending){ResumeGameLoop();return;}
+            if(_focusPauseQueued || !IsHandleCreated || IsDisposed || Disposing)return;
+            _focusPauseQueued=true;
+            BeginInvoke((MethodInvoker)(()=>
+            {
+                _focusPauseQueued=false;
+                if(IsDisposed || Disposing || !_gameStarted || !_gameHasFocus || !_focusPausePending)return;
+                if(_pauseMenuOpen || _runResultOpen)return;
+                _focusPausePending=false;
+                if(_runResultPending)PresentRunResult();else ShowPauseMenu();
+            }));
+        }
         private float RenderFraction => _hasRenderSample ? Clamp(_accum / FixedDt, 0f, 1f) : 1f;
         private float RenderPlayerX => _hasRenderSample ? Lerp(_previousPlayerX, playerX, RenderFraction) : playerX;
         private float RenderPlayerY => _hasRenderSample ? Lerp(_previousPlayerY, playerY, RenderFraction) : playerY;
@@ -42,12 +66,13 @@ namespace JUMP_and_RUN
             _accum = 0f;
             ResetRenderInterpolation();
             _heldKeys.Clear();
+            padLeft=padRight=padJump=padDash=false;
             jumpBufferTimer = 0f;
         }
 
         private void ResumeGameLoop()
         {
-            if (!_gameStarted || !_gameHasFocus || _pauseMenuOpen || IsDisposed || Disposing)
+            if (!_gameStarted || !_gameHasFocus || _pauseMenuOpen || _focusPausePending || _runResultOpen || IsDisposed || Disposing)
                 return;
 
             GameWarmup.Prepare();
@@ -56,6 +81,7 @@ namespace JUMP_and_RUN
             if (!_timerResolutionActive) _timerResolutionActive = timeBeginPeriod(1) == 0;
             _accum = 0f;
             ResetRenderInterpolation();
+            SyncGamepad();
             _sw.Restart();
             _timer.Start();
         }
@@ -63,16 +89,21 @@ namespace JUMP_and_RUN
         private void Timer_Tick(object sender, EventArgs e)
         {
             if (!_gameStarted || !_gameHasFocus || _pauseMenuOpen) return;
+            if(_runResultOpen || _runResultPending)
+            {if(_runResultPending)PresentRunResult();return;}
+            if(PollGamepadInput())return;
 
             float dt = (float)_sw.Elapsed.TotalSeconds;
             _sw.Restart();
 
             AdvanceGameFrame(dt);
+            if(_runResultPending)PresentRunResult();
             Invalidate();
         }
 
         private void AdvanceGameFrame(float dt)
         {
+            if(_runResultPending || _runResultOpen)return;
             if (float.IsNaN(dt) || dt <= 0f) return;
 
             if (dt > 0.25f) dt = 0.25f;
@@ -87,6 +118,7 @@ namespace JUMP_and_RUN
                 _previousCameraX = cameraX;
                 _hasRenderSample = true;
                 UpdateGame(FixedDt);
+                if(_runResultPending){_accum=0;break;}
                 _accum -= FixedDt;
                 steps++;
             }
@@ -150,17 +182,19 @@ namespace JUMP_and_RUN
 
         private void RecordRunIfMeaningful()
         {
+            if(_runRecorded)return;
             UpdateRunProgress();
             float meters = CurrentRunMeters();
             if (meters < 1.0f) return;
+            _runRecorded=true;
 
             string name = string.IsNullOrWhiteSpace(AppSettings.PlayerName) ? "Spieler" : AppSettings.PlayerName;
 
-            HighscoreStore.AddRun(name, score, meters, coinsCollected, deaths);
+            HighscoreStore.AddRun(name, score, meters, coinsCollected, deaths,AutoRunner?RunMode.Hardcore:RunMode.Normal);
 
 
             PlayerStatsStore.AddMeters(name, meters);
-            var loaded = HighscoreStore.LoadTop(BestRunsKeep);
+            var loaded = HighscoreStore.LoadTopForMode(BestRunsKeep,AutoRunner?RunMode.Hardcore:RunMode.Normal);
             if (loaded != null && loaded.Count > 0) _bestRuns = loaded;
         }
 

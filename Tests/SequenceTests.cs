@@ -8,6 +8,71 @@ using JUMP_and_RUN;
 
 internal static partial class RegressionTests
 {
+    static void CheckGeneratedCheckpointRoutes(string output)
+    {
+        foreach(var fixture in new[]{new{Seed=6,Auto=false,Meters=350f},new{Seed=17,Auto=false,Meters=1780f},new{Seed=17,Auto=true,Meters=1780f}})
+        using(var game=Seeded(fixture.Seed))
+        {
+            AppSettings.UsePlayer("Checkpoint-"+fixture.Seed+"-"+fixture.Auto);AppSettings.AutoRun=fixture.Auto;Call(game,"CreateLevel");
+            float cut=float.MaxValue,top=0;int priorDeaths=0,attempt=0;
+            for(int frame=0;frame<80000 && attempt<8;frame++)
+            {
+                PlaythroughFrame(game,ref cut,ref top,attempt%7);
+                int deaths=(int)Get(game,"deaths");if(deaths>priorDeaths){attempt++;cut=float.MaxValue;}priorDeaths=deaths;
+            }
+            Expect((float)Call(game,"CurrentRunMeters")>=fixture.Meters,"Checkpoint diagnostic did not reproduce its generated area");
+            float spawn=(float)Get(game,"spawnX");
+            var checkpoint=List(game,"_checkpoints").Cast<object>().Select(c=>(RectangleF)Get(c,"Rect")).Where(r=>r.Left>spawn+100).OrderBy(r=>r.Left).First();
+            float goal=checkpoint.Right+20f;string tag=fixture.Seed+"-"+fixture.Auto;
+            var rows=new List<string>{"approach,policy,success,frames,farthest_x"};bool found=false;
+            foreach(int approach in new[]{0,2})
+            {
+                foreach(var policy in TraversalPolicies())
+                {
+                    Call(game,"RestoreCheckpointSnapshot");Call(game,"ResetToSpawn");cut=float.MaxValue;top=0;
+                    int before=(int)Get(game,"deaths"),jumpFrame=-1;float lastDanger=float.NaN,farthest=spawn;bool dashed=false,doubled=false,success=false;
+                    var trace=new List<string>{"frame,x,y,ground,action"};int frame=0;
+                    for(;frame<5000;frame++)
+                    {
+                        float x=(float)Get(game,"playerX");farthest=Math.Max(farthest,x);
+                        var stomper=List(game,"_stompers").Cast<object>().OrderBy(s=>((RectangleF)Get(s,"DownRect")).Left)
+                            .FirstOrDefault(s=>((RectangleF)Get(s,"DownRect")).Right>x+6 && ((RectangleF)Get(s,"DownRect")).Left<x+280);
+                        string action="";
+                        if(stomper==null)action=PlaythroughFrame(game,ref cut,ref top,approach);
+                        else
+                        {
+                            float danger=((RectangleF)Get(stomper,"DownRect")).Left;
+                            if(danger!=lastDanger){lastDanger=danger;jumpFrame=-1;dashed=doubled=false;}
+                            Press(game,Keys.D);
+                            if(jumpFrame<0 && policy.JumpLead>=0 && x>=danger-policy.JumpLead)
+                            {Release(game,Keys.Space);Press(game,Keys.Space);jumpFrame=frame;action="jump";}
+                            if(jumpFrame>=0 && frame-jumpFrame==policy.Hold)Release(game,Keys.Space);
+                            if(!doubled && jumpFrame>=0 && policy.DoubleAfter>=0 && frame-jumpFrame>=policy.DoubleAfter)
+                            {Release(game,Keys.Space);Press(game,Keys.Space);doubled=true;action="double";}
+                            if(!dashed && policy.DashLead>=0 && x>=danger-policy.DashLead)
+                            {Press(game,Keys.LShiftKey);Release(game,Keys.LShiftKey);dashed=true;action="dash";}
+                            Call(game,"UpdateGame",1f/180f);
+                        }
+                        if(frame%6==0 || action.Length>0)trace.Add(frame+","+Milliseconds((float)Get(game,"playerX"))+","+Milliseconds((float)Get(game,"playerY"))+","+Get(game,"onGround")+","+action.Replace(',',';'));
+                        if((int)Get(game,"deaths")>before)break;
+                        if((float)Get(game,"playerX")>=goal && (bool)Get(game,"onGround")){success=true;break;}
+                    }
+                    rows.Add(approach+","+policy+","+success+","+frame+","+Milliseconds(farthest));
+                    if(success)
+                    {
+                        found=true;File.WriteAllLines(Path.Combine(output,"checkpoint-"+tag+"-passed.csv"),trace);
+                        RenderPlaythrough(game,Path.Combine(output,"checkpoint-"+tag+"-passed.png"));
+                        Console.WriteLine("CHECKPOINT: seed="+fixture.Seed+" hardcore="+fixture.Auto+" passed generated section with "+policy);break;
+                    }
+                }
+                if(found)break;
+            }
+            File.WriteAllLines(Path.Combine(output,"checkpoint-"+tag+"-policies.csv"),rows);
+            Expect(found,"No input-only checkpoint replay passed generated section: "+tag);
+        }
+        AppSettings.AutoRun=false;
+    }
+
     static IEnumerable<TraversalPolicy> SequencePolicies()
     {
         foreach(int lead in new[]{220,200,240,180,260})

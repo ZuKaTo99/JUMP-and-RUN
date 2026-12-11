@@ -25,28 +25,36 @@ internal static partial class RegressionTests
         }
         else if(!next.IsEmpty)
         {
-            if(actor.Left>=next.Left-28 && actor.Bottom<next.Top-6)Release(game,Keys.Space);
+            // In der Luft ist die erste überlappende Fläche häufig noch die
+            // Absprungplattform. Daran den Sprung abzubrechen verkürzte ihn
+            // ungewollt nach wenigen Frames und erzwang Rettungs-Doppelsprünge.
             if(actor.Bottom>next.Top+12 && (float)Get(game,"velY")>80 && (int)Get(game,"airJumpsLeft")>0)
             {Release(game,Keys.Space);Press(game,Keys.Space);return "bonus-airjump";}
         }
         return "bonus-move";
     }
 
-    static RectangleF[] MakeBonusPerformanceScene(Form1 game, Size size)
+    static RectangleF[] MakeBonusPerformanceScene(Form1 game, Size size, int biome=0)
     {
         game.ClientSize=size;AppSettings.AutoRun=false;Call(game,"CreateLevel");
         foreach(string list in WorldLists)List(game,list).Clear();
         float ground=size.Height-40f;
-        var basis=new RectangleF(1000,ground-100f,360,20);
+        var basis=new RectangleF(1000+biome*15000f,ground-100f,360,20);
         List(game,"_platforms").Add(new RectangleF(-100000,ground,200000,40));List(game,"_platforms").Add(basis);
         Set(game,"runStartX",0f);Set(game,"_nextTopRouteAtMeters",0f);Set(game,"_lastPlatform",basis);
-        Call(game,"TrySpawnTopRouteAddOn",basis,ground,0.55f,EnumValue("SectionKind","Normal"));
+        Set(game,"_difficultyTier",biome);
+        for(int attempt=0;attempt<8 && List(game,"_topPlatforms").Count==0;attempt++)
+        {
+            Set(game,"_nextTopRouteAtMeters",0f);
+            Call(game,"TrySpawnTopRouteAddOn",basis,ground,0.55f,EnumValue("SectionKind","Normal"));
+        }
         var upper=List(game,"_topPlatforms").Cast<RectangleF>().ToArray();
         if(upper.Length==0)return upper;
         Call(game,"SpawnPlatformsUntil",upper.Last().Right+size.Width+300f);
         Set(game,"_nextEventAtMeters",float.MaxValue);Set(game,"_activeEvent",EnumValue("RunEventKind","None"));
         Set(game,"_lastPlatform",new RectangleF(1000000,ground-75f,300,20));
         Set(game,"spawnX",upper[0].Left+16f);Set(game,"spawnY",upper[0].Top-44f);Call(game,"ResetToSpawn");
+        Set(game,"farthestX",upper[0].Left+16f);
         Set(game,"invulnTimer",0f);Call(game,"ApplyCosmeticsFromSettings");Call(game,"PrepareBackgroundForRun");
         return upper;
     }
@@ -76,14 +84,15 @@ internal static partial class RegressionTests
             var upper=MakeBonusPerformanceScene(game,size);Expect(upper.Length>0,"Bonus performance scene has no route");
             using(var target=game.CreateGraphics())
             using(var buffer=BufferedGraphicsManager.Current.Allocate(target,new Rectangle(Point.Empty,size)))
-            foreach(string scene in new[]{"entry","rail","coin-burst","transition-coin-burst"})
+            foreach(string scene in new[]{"entry","rail","coin-burst","transition-coin-burst","transition-mine","transition-ice","transition-storm","transition-foundry","transition-hangar","transition-cycle"})
             {
                 RectangleF platform=scene=="entry"?upper[0]:upper[Math.Min(upper.Length-1,upper.Length/2+2)];
                 Set(game,"playerX",platform.Left+16f);Set(game,"playerY",platform.Top-44);Set(game,"cameraX",platform.Left-240f);Call(game,"ResetRenderInterpolation");
-                Set(game,"_bgTheme",scene.StartsWith("transition")?1:0);
-                Set(game,"farthestX",scene.StartsWith("transition")?306f*50:100f*50);
+                int theme=scene.Contains("mine")?3:scene.Contains("ice")?4:scene.Contains("storm")?5:scene.Contains("foundry")?6:scene.Contains("hangar")?7:scene.Contains("cycle")?8:scene.StartsWith("transition")?1:0;
+                Set(game,"_bgTheme",theme);
+                Set(game,"farthestX",scene.StartsWith("transition")?(theme*300f+6f)*50:100f*50);
                 Call(game,"ClearParticles");
-                if(scene.Contains("burst"))Call(game,"SpawnBurst",platform.Left+30,platform.Top-20,360,55f,190f,Color.Gold);
+                if(scene.Contains("burst") || scene.StartsWith("transition"))Call(game,"SpawnBurst",platform.Left+30,platform.Top-20,360,55f,190f,Color.Gold);
                 var times=new List<double>();
                 for(int frame=0;frame<220;frame++)
                 {

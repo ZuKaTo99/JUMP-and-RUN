@@ -116,17 +116,11 @@ private void DrawGround(Graphics g)
                 if (!WorldRectVisible(b.Rect)) continue;
                 float x = b.Rect.X - RenderCameraX;
 
-                e.Graphics.FillEllipse(_topBonusBrush, x, b.Rect.Y, b.Rect.Width, b.Rect.Height);
-                e.Graphics.DrawEllipse(Pens.Black, x, b.Rect.Y, b.Rect.Width, b.Rect.Height);
-
-                string label = "B";
-                if (b.Perk == TopBonusPerk.Magnet) label = "M";
-                else if (b.Perk == TopBonusPerk.ScoreX2) label = "x2";
-                else if (b.Perk == TopBonusPerk.Shield) label = "S";
-                SizeF sz = e.Graphics.MeasureString(label, _pickupFont);
-                e.Graphics.DrawString(label, _pickupFont, Brushes.Black,
-                    x + b.Rect.Width * 0.5f - sz.Width * 0.5f,
-                    b.Rect.Y + b.Rect.Height * 0.5f - sz.Height * 0.5f);
+                PickupStyle style = b.Perk == TopBonusPerk.Magnet ? PickupStyle.Magnet
+                    : b.Perk == TopBonusPerk.ScoreX2 ? PickupStyle.ScoreX2
+                    : b.Perk == TopBonusPerk.Shield ? PickupStyle.Shield : PickupStyle.Coin;
+                WorldArt.DrawPickup(e.Graphics, new RectangleF(x, b.Rect.Y, b.Rect.Width, b.Rect.Height), style);
+                e.Graphics.DrawRectangle(Pens.Gold, x - 2f, b.Rect.Y - 2f, b.Rect.Width + 4f, b.Rect.Height + 4f);
             }
 
             // Falling platforms
@@ -157,8 +151,7 @@ private void DrawGround(Graphics g)
                 if (!WorldRectVisible(p, 12f)) continue;
                 float x = p.X - RenderCameraX;
 
-                e.Graphics.FillRectangle(Brushes.Cyan, x, p.Y, p.Width, p.Height);
-                e.Graphics.DrawRectangle(Pens.Black, x, p.Y, p.Width, p.Height);
+                WorldArt.DrawHardware(e.Graphics,new RectangleF(x,p.Y,p.Width,p.Height),HardwareStyle.Pad);
 
                 PointF a1 = new PointF(x + p.Width / 2f, p.Y - 10f);
                 PointF a2 = new PointF(x + p.Width / 2f - 8f, p.Y);
@@ -180,54 +173,29 @@ private void DrawGround(Graphics g)
 
                 if (h.Kind == HazardKind.Spikes)
                 {
-                    PointF p1 = new PointF(x, r.Y + r.Height);
-                    PointF p2 = new PointF(x + r.Width / 2f, r.Y);
-                    PointF p3 = new PointF(x + r.Width, r.Y + r.Height);
-
-                    _tri3[0] = p1;
-                    _tri3[1] = p2;
-                    _tri3[2] = p3;
-                    e.Graphics.FillPolygon(Brushes.OrangeRed, _tri3);
+                    WorldArt.DrawHardware(e.Graphics,new RectangleF(x,r.Y,r.Width,r.Height),HardwareStyle.SpikeUp);
                 }
                 else if (h.Kind == HazardKind.CeilingSpikes)
                 {
-                    // Spitze zeigt nach unten
-                    PointF p1 = new PointF(x, r.Y);
-                    PointF p2 = new PointF(x + r.Width / 2f, r.Y + r.Height);
-                    PointF p3 = new PointF(x + r.Width, r.Y);
-
-                    _tri3[0] = p1;
-                    _tri3[1] = p2;
-                    _tri3[2] = p3;
-                    e.Graphics.FillPolygon(Brushes.OrangeRed, _tri3);
+                    WorldArt.DrawHardware(e.Graphics,new RectangleF(x,r.Y,r.Width,r.Height),HardwareStyle.SpikeDown);
                 }
                 else if (h.Kind == HazardKind.DropSpike)
                 {
-                    // Drop-Spike: farblich etwas anders, damit man es sofort checkt
-                    PointF p1 = new PointF(x, r.Y);
-                    PointF p2 = new PointF(x + r.Width / 2f, r.Y + r.Height);
-                    PointF p3 = new PointF(x + r.Width, r.Y);
-
-                    _tri3[0] = p1;
-                    _tri3[1] = p2;
-                    _tri3[2] = p3;
-                    e.Graphics.FillPolygon(Brushes.DeepSkyBlue, _tri3);
-
-                    // kleine "Aufhängung" (nur optisch)
-                    e.Graphics.DrawLine(Pens.Black, x + r.Width / 2f, r.Y - 8f, x + r.Width / 2f, r.Y);
+                    WorldArt.DrawHardware(e.Graphics,new RectangleF(x,r.Y,r.Width,r.Height),HardwareStyle.DropSpike);
+                    if(h.Triggered && !h.Landed)
+                    {
+                        e.Graphics.DrawLine(Pens.Goldenrod,x,h.TargetY+r.Height,x+r.Width,h.TargetY+r.Height);
+                        e.Graphics.DrawLine(Pens.Goldenrod,x,h.TargetY+r.Height-4,x,h.TargetY+r.Height);
+                        e.Graphics.DrawLine(Pens.Goldenrod,x+r.Width,h.TargetY+r.Height-4,x+r.Width,h.TargetY+r.Height);
+                    }
                 }
                 else if (h.Kind == HazardKind.Saw)
                 {
-                    e.Graphics.FillEllipse(Brushes.Silver, x, r.Y, r.Width, r.Height);
-                    e.Graphics.DrawEllipse(Pens.Black, x, r.Y, r.Width, r.Height);
-
-                    float inner = r.Width * 0.45f;
-                    e.Graphics.FillEllipse(Brushes.Gray, x + (r.Width - inner) / 2f, r.Y + (r.Height - inner) / 2f, inner, inner);
+                    WorldArt.DrawHardware(e.Graphics,new RectangleF(x,r.Y,r.Width,r.Height),HardwareStyle.Saw,(int)(_lavaTime*18f));
                 }
                 else
                 {
-                    e.Graphics.FillRectangle(Brushes.MediumPurple, x, r.Y, r.Width, r.Height);
-                    e.Graphics.DrawRectangle(Pens.Black, x, r.Y, r.Width, r.Height);
+                    WorldArt.DrawHardware(e.Graphics,new RectangleF(x,r.Y,r.Width,r.Height),HardwareStyle.Pillar);
                 }
             }
 
@@ -244,8 +212,8 @@ private void DrawGround(Graphics g)
             {
                 RectangleF c = _coins[i].Rect;
                 if (!WorldRectVisible(c)) continue;
-                e.Graphics.FillEllipse(Brushes.Gold, c.X - RenderCameraX, c.Y, c.Width, c.Height);
-                e.Graphics.DrawEllipse(Pens.Black, c.X - RenderCameraX, c.Y, c.Width, c.Height);
+                WorldArt.DrawPickup(e.Graphics, new RectangleF(c.X - RenderCameraX, c.Y, c.Width, c.Height),
+                    PickupStyle.Coin, (int)(_lavaTime * 9f) + _coins[i].Id);
             }
 
             // PowerUps
@@ -255,20 +223,8 @@ private void DrawGround(Graphics g)
                 if (!WorldRectVisible(p.Rect)) continue;
                 float x = p.Rect.X - RenderCameraX;
 
-                Brush b;
-                string label;
-
-                if (p.Kind == PowerUpKind.Shield) { b = _shieldBrush; label = "S"; }
-                else if (p.Kind == PowerUpKind.Magnet) { b = _magnetBrush; label = "M"; }
-                else { b = _x2Brush; label = "x2"; }
-
-                e.Graphics.FillEllipse(b, x, p.Rect.Y, p.Rect.Width, p.Rect.Height);
-                e.Graphics.DrawEllipse(Pens.Black, x, p.Rect.Y, p.Rect.Width, p.Rect.Height);
-
-                SizeF sz = e.Graphics.MeasureString(label, _pickupFont);
-                e.Graphics.DrawString(label, _pickupFont, Brushes.Black,
-                    x + p.Rect.Width * 0.5f - sz.Width * 0.5f,
-                    p.Rect.Y + p.Rect.Height * 0.5f - sz.Height * 0.5f);
+                WorldArt.DrawPickup(e.Graphics, new RectangleF(x, p.Rect.Y, p.Rect.Width, p.Rect.Height),
+                    p.Kind == PowerUpKind.Shield ? PickupStyle.Shield : p.Kind == PowerUpKind.Magnet ? PickupStyle.Magnet : PickupStyle.ScoreX2);
             }
 
             // Checkpoints
@@ -278,34 +234,24 @@ private void DrawGround(Graphics g)
                 if (!WorldRectVisible(c, 40f)) continue;
                 float cx = c.X - RenderCameraX;
 
-                Brush b = (_checkpoints[i].Id == _activeCheckpointId) ? Brushes.Lime : Brushes.Yellow;
-
-                e.Graphics.FillRectangle(b, cx + c.Width / 2f - 3f, c.Y, 6f, c.Height);
-
-                PointF f1 = new PointF(cx + c.Width / 2f, c.Y + 12f);
-                PointF f2 = new PointF(cx + c.Width / 2f + 34f, c.Y + 22f);
-                PointF f3 = new PointF(cx + c.Width / 2f, c.Y + 32f);
-
-                _tri3[0] = f1;
-                _tri3[1] = f2;
-                _tri3[2] = f3;
-                e.Graphics.FillPolygon(b, _tri3);
-
-                e.Graphics.FillEllipse(b, cx + c.Width / 2f - 9f, c.Y + c.Height - 12f, 18f, 18f);
-
-                e.Graphics.DrawString("CP", _cpFont, Brushes.Black, cx + c.Width / 2f - 10f, c.Y + c.Height - 18f);
+                bool active=_checkpoints[i].Id==_activeCheckpointId;
+                WorldArt.DrawHardware(e.Graphics,new RectangleF(cx,c.Y,c.Width,c.Height),active?HardwareStyle.CheckpointOn:HardwareStyle.CheckpointOff);
+                if(active)
+                {
+                    float radius=8f+2f*(float)Math.Sin(_lavaTime*3f);
+                    e.Graphics.DrawEllipse(Pens.PaleGreen,cx+c.Width*0.5f-radius,c.Y+12f-radius,radius*2f,radius*2f);
+                }
             }
 
             // Feuerbälle (nur Optik)
             DrawFireballs(e.Graphics);
-
             DrawParticles(e.Graphics);
 
             // Player
             DrawPlayerWithCosmetics(e.Graphics);
 
             DrawGameplayHud(e.Graphics);
-            DrawToastAndSummary(e.Graphics);
+            DrawToast(e.Graphics);
             DrawAchievementPopups(e.Graphics);
         }
 
@@ -358,16 +304,11 @@ private void DrawGround(Graphics g)
             g.DrawRectangle(Pens.Black,x-3,top-10,body.Width+6,7);
             g.DrawLine(Pens.DimGray,x+8,top-3,x+8,body.Top);
             g.DrawLine(Pens.DimGray,x+body.Width-8,top-3,x+body.Width-8,body.Top);
-            g.FillRectangle(Brushes.DarkSlateGray,x,body.Top,body.Width,body.Height);
-            g.FillRectangle(Brushes.SlateGray,x+3,body.Top+3,body.Width-6,body.Height-10);
-            g.DrawRectangle(Pens.Black,x,body.Top,body.Width,body.Height);
-            g.FillRectangle(lamp,x+5,body.Top+8,body.Width-10,5);
+            WorldArt.DrawHardware(g,new RectangleF(x,body.Top,body.Width,body.Height),HardwareStyle.Stomper);
+            g.FillRectangle(lamp,x+9,body.Top+12,body.Width-18,4);
             // Der Balken füllt sich bis zum nächsten Fall; kein Blinken oder Hinweistext.
             g.FillRectangle(Brushes.Black,x+5,body.Top+17,body.Width-10,4);
             if(raised) g.FillRectangle(lamp,x+5,body.Top+17,(body.Width-10)*progress,4);
-            g.FillRectangle(Brushes.Black,x+2,body.Bottom-7,body.Width-4,5);
-            for(float stripe=x+3;stripe<x+body.Width-4;stripe+=10)
-                g.FillRectangle(Brushes.Goldenrod,stripe,body.Bottom-7,5,5);
             if(warning || !raised)
             {
                 float landing=stomper.DownRect.Bottom-3;
@@ -391,8 +332,8 @@ private void DrawGround(Graphics g)
             bool warning = !laser.IsOn && laser.OffTime - laser.Timer <= Math.Min(0.18f, laser.OffTime * 0.35f);
             Brush lamp = laser.IsOn ? Brushes.OrangeRed : warning ? Brushes.Gold : Brushes.SlateGray;
             // End emitters are decoration; only the beam's existing rectangle collides.
-            g.FillRectangle(Brushes.DarkSlateGray, x - 4, r.Top - 3, 5, r.Height + 6);
-            g.FillRectangle(Brushes.DarkSlateGray, x + r.Width - 1, r.Top - 3, 5, r.Height + 6);
+            WorldArt.DrawHardware(g,new RectangleF(x-8,r.Top-4,8,r.Height+8),HardwareStyle.LaserEmitter);
+            WorldArt.DrawHardware(g,new RectangleF(x+r.Width,r.Top-4,8,r.Height+8),HardwareStyle.LaserEmitter);
             g.FillRectangle(lamp, x - 3, r.Top, 3, r.Height);
             g.FillRectangle(lamp, x + r.Width, r.Top, 3, r.Height);
             if (laser.IsOn)

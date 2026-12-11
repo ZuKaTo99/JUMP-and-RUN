@@ -50,13 +50,11 @@ namespace JUMP_and_RUN
             KeyUp += Form1_KeyUp;
             Deactivate += (_, __) =>
             {
-                _gameHasFocus = false;
-                PauseGameLoop();
+                HandleGameDeactivation();
             };
             Activated += (_, __) =>
             {
-                _gameHasFocus = true;
-                ResumeGameLoop();
+                HandleGameActivation();
             };
             Paint += Form1_Paint;
 
@@ -67,6 +65,7 @@ namespace JUMP_and_RUN
             
 
             Shown += Form1_Shown;
+            GameWindowHooks.BeforeShow?.Invoke(this);
         }
 
         private bool _resourcesDisposed;
@@ -117,11 +116,9 @@ namespace JUMP_and_RUN
             _dashUiIconPen.Dispose();
 
             _toastFont.Dispose();
-            _summaryFont.Dispose();
             _toastBgBrush.Dispose();
 
             ClearEnvironmentLayers();
-            _environmentBlend.Dispose();
 
             _bgFogBrush.Dispose();
             _bgStarBrush.Dispose();
@@ -331,39 +328,41 @@ namespace JUMP_and_RUN
 
         private void ShowPauseMenu()
         {
-            if (_pauseMenuOpen || IsDisposed) return;
+            if (_pauseMenuOpen || _runResultPending || _runResultOpen || IsDisposed) return;
 
+            _focusPausePending = false;
             _pauseMenuOpen = true;
             PauseGameLoop();
             try
             {
                 string name = string.IsNullOrWhiteSpace(AppSettings.PlayerName) ? "Spieler" : AppSettings.PlayerName;
 
-                using (var pm = new PauseMenuForm(AppSettings.Fullscreen, name))
+                while(!IsDisposed)
                 {
-                    pm.ShowDialog(this);
-
-                    if (pm.Action == PauseAction.Restart)
+                    PauseAction action;
+                    using(var pm=new PauseMenuForm(_isFullscreen,name))
                     {
-                        RestartRun();
+                        pm.ShowDialog(this);
+                        action=pm.Action;
                     }
-                    else if (pm.Action == PauseAction.OpenSettings)
+                    if(IsDisposed)break;
+                    if(action==PauseAction.OpenSettings)
                     {
                         using (var s = new SettingsForm())
                             s.ShowDialog(this);
-
+                        if(IsDisposed)break;
                         ApplyWindowSettings();
-                        AutoRunner = AppSettings.AutoRun;
+                        continue;
                     }
-                    else if (pm.Action == PauseAction.ToggleFullscreen)
+                    if(action==PauseAction.ToggleFullscreen)
                     {
                         ToggleFullscreen();
+                        continue;
                     }
-                    else if (pm.Action == PauseAction.ExitToMenu)
-                    {
-                        Close();
-                        return;
-                    }
+                    if(action==PauseAction.Restart)RestartRun();
+                    else if(action==PauseAction.ExitToMenu)
+                        RequestRunResult(true);
+                    break;
                 }
             }
             finally
@@ -371,7 +370,7 @@ namespace JUMP_and_RUN
                 _heldKeys.Clear();
                 jumpBufferTimer = 0f;
                 _pauseMenuOpen = false;
-                ResumeGameLoop();
+                if(_runResultPending)PresentRunResult();else ResumeGameLoop();
             }
         }
     }

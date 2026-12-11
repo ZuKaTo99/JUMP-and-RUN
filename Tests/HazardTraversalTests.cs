@@ -111,6 +111,7 @@ internal static partial class RegressionTests
         Call(game, "RestoreCheckpointSnapshot"); Call(game, "ResetToSpawn"); RestoreHazardState(game, state);
         if (policy.FromApproach) { Set(game, "playerX", 800f); Set(game, "cameraX", 560f); }
         AppSettings.AutoRun = auto;
+        Set(game,"AutoRunner",auto); // Explicit isolated fixture mode; normal runs lock this at CreateLevel.
         Set(game, "_windVel", wind); Set(game, "deaths", 0); Set(game, "invulnTimer", 0f);
         Set(game, "farthestX", Get(game, "spawnX"));
         Set(game, "velX", (float)Call(game, "SpeedAtMeters", ((float)Get(game, "playerX") - (float)Get(game, "runStartX")) / 50));

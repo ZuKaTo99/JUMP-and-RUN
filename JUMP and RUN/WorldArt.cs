@@ -8,13 +8,15 @@ namespace JUMP_and_RUN
 {
     internal enum PlatformStyle { Metal, Bonus, Fragile, Moving, Ice }
 
-    internal static class WorldArt
+    internal static partial class WorldArt
     {
         // Two native heights, five materials. No world-length or viewport-sized cache.
         private static readonly Bitmap[,] Strips = new Bitmap[5, 2];
 
         internal static void Prepare()
         {
+            PreparePickups();
+            PrepareHardware();
             if (Strips[0, 0] != null) return;
             using (var stream = typeof(WorldArt).Assembly.GetManifestResourceStream("JUMP_and_RUN.platform-kit-v1.png"))
             using (var atlas = new Bitmap(stream ?? throw new InvalidDataException("Platform atlas missing")))
@@ -101,6 +103,8 @@ namespace JUMP_and_RUN
 
         internal static void Dispose()
         {
+            DisposePickups();
+            DisposeHardware();
             for (int style = 0; style < 5; style++)
             for (int variant = 0; variant < 2; variant++)
             { Strips[style, variant]?.Dispose(); Strips[style, variant] = null; }

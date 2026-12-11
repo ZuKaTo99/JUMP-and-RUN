@@ -348,6 +348,7 @@ namespace JUMP_and_RUN
         public static void Load()
         {
             string path = SettingsPath();
+            var inputValues=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
 
             // Legacy: früher waren Coins/Shop in settings.txt.
             // Jetzt ist das pro Spieler im Profil gespeichert.
@@ -356,6 +357,7 @@ namespace JUMP_and_RUN
 
             if (!File.Exists(path))
             {
+                KeyboardBindings.ResetDefaults();
                 PlayerName = SanitizePlayerName(PlayerName);
                 LoadProfile(ActivePlayerKey(), null);
                 return;
@@ -374,6 +376,7 @@ namespace JUMP_and_RUN
 
                     string key = line.Substring(0, eq).Trim();
                     string val = line.Substring(eq + 1).Trim();
+                    if(key.StartsWith("Input.",StringComparison.OrdinalIgnoreCase))inputValues[key]=val;
 
                     if (key.Equals("Lautstärke", StringComparison.OrdinalIgnoreCase))
                     {
@@ -465,6 +468,7 @@ namespace JUMP_and_RUN
 
             PlayerName = SanitizePlayerName(PlayerName);
 
+            KeyboardBindings.Load(inputValues);
             LoadProfile(ActivePlayerKey(), hasLegacy ? legacy : null);
         }
 
@@ -521,7 +525,7 @@ namespace JUMP_and_RUN
             "Lautstärke=" + Volume, "Fullscreen=" + Fullscreen,
             "StartMaximized=" + StartMaximized, "AutoRun=" + AutoRun,
             "SpielerName=" + SanitizePlayerName(PlayerName)
-        };
+        }.Concat(KeyboardBindings.SettingsLines()).ToArray();
 
         private static string[] ProfileLines() => new[]
         {

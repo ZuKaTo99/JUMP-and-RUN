@@ -17,8 +17,7 @@ namespace JUMP_and_RUN
         private readonly EnvironmentLayer[] _environmentLayers = new EnvironmentLayer[ThemeCount];
         private Size _environmentSize;
         private Bitmap _environmentSeam;
-        private readonly System.Drawing.Imaging.ImageAttributes _environmentBlend = new System.Drawing.Imaging.ImageAttributes();
-        private readonly System.Drawing.Imaging.ColorMatrix _environmentBlendMatrix = new System.Drawing.Imaging.ColorMatrix();
+        private byte[] _environmentSeamPixels, _environmentSeamLookup;
 
         private sealed class EnvironmentLayer : IDisposable
         {
@@ -33,6 +32,7 @@ namespace JUMP_and_RUN
             { _environmentLayers[i]?.Dispose(); _environmentLayers[i] = null; }
             _backgroundBaseLayer = null; _cityBackdrop = null;
             _environmentSeam?.Dispose(); _environmentSeam=null;
+            _environmentSeamPixels=null; _environmentSeamLookup=null;
         }
         private void InitBackground()
         {
@@ -106,36 +106,36 @@ namespace JUMP_and_RUN
                 top = Color.FromArgb(255, 0, 14, 18);
                 bottom = Color.FromArgb(255, 0, 0, 0);
                 grid = Color.FromArgb(34, 0, 200, 255);
-                fog = Color.FromArgb(16, 255, 60, 200);
-                neonA = Color.FromArgb(255, 0, 255, 200);
-                neonB = Color.FromArgb(255, 255, 0, 60);
+                fog = Color.FromArgb(10, 70, 90, 150);
+                neonA = Color.FromArgb(255, 100, 185, 210);
+                neonB = Color.FromArgb(255, 130, 110, 200);
             }
             else if (t == 4)
             {
-                top = Color.FromArgb(255, 12, 0, 26);
-                bottom = Color.FromArgb(255, 0, 0, 0);
-                grid = Color.FromArgb(34, 255, 0, 60);
-                fog = Color.FromArgb(16, 255, 120, 0);
-                neonA = Color.FromArgb(255, 255, 0, 220);
-                neonB = Color.FromArgb(255, 0, 160, 255);
+                top = Color.FromArgb(255, 4, 15, 26);
+                bottom = Color.FromArgb(255, 1, 5, 10);
+                grid = Color.FromArgb(20, 100, 170, 210);
+                fog = Color.FromArgb(10, 90, 140, 180);
+                neonA = Color.FromArgb(255, 160, 210, 230);
+                neonB = Color.FromArgb(255, 95, 155, 205);
             }
             else if (t == 5)
             {
                 top = Color.FromArgb(255, 2, 0, 18);
                 bottom = Color.FromArgb(255, 0, 0, 0);
                 grid = Color.FromArgb(34, 0, 255, 140);
-                fog = Color.FromArgb(16, 255, 0, 180);
-                neonA = Color.FromArgb(255, 0, 255, 140);
-                neonB = Color.FromArgb(255, 255, 120, 0);
+                fog = Color.FromArgb(10, 75, 80, 120);
+                neonA = Color.FromArgb(255, 135, 145, 190);
+                neonB = Color.FromArgb(255, 200, 150, 85);
             }
             else if (t == 6)
             {
                 top = Color.FromArgb(255, 10, 2, 0);
                 bottom = Color.FromArgb(255, 0, 0, 0);
                 grid = Color.FromArgb(34, 255, 60, 0);
-                fog = Color.FromArgb(16, 0, 220, 255);
+                fog = Color.FromArgb(10, 120, 45, 20);
                 neonA = Color.FromArgb(255, 255, 80, 0);
-                neonB = Color.FromArgb(255, 0, 255, 255);
+                neonB = Color.FromArgb(255, 165, 90, 50);
             }
             else
             {
@@ -143,8 +143,8 @@ namespace JUMP_and_RUN
                 bottom = Color.FromArgb(255, 0, 0, 0);
                 grid = Color.FromArgb(34, 255, 0, 220);
                 fog = Color.FromArgb(16, 120, 0, 255);
-                neonA = Color.FromArgb(255, 0, 255, 120);
-                neonB = Color.FromArgb(255, 255, 0, 180);
+                neonA = Color.FromArgb(255, 95, 170, 200);
+                neonB = Color.FromArgb(255, 110, 125, 180);
             }
         }
 
@@ -243,12 +243,16 @@ namespace JUMP_and_RUN
 
         private void EnsureEnvironmentSeam()
         {
-            int width=(Math.Min(144,Math.Max(96,ClientSize.Width/12))+7)/8;
+            int width=Math.Min(144,Math.Max(96,ClientSize.Width/12));
             if (_environmentSeam==null || _environmentSeam.Width!=width || _environmentSeam.Height!=ClientSize.Height)
             {
                 _environmentSeam?.Dispose();
                 _environmentSeam=new Bitmap(width,Math.Max(1,ClientSize.Height),System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-                _environmentBlend.SetWrapMode(WrapMode.TileFlipXY);
+                _environmentSeamPixels=new byte[width*Math.Max(1,ClientSize.Height)*4];
+                _environmentSeamLookup=new byte[width*256];
+                for(int x=0;x<width;x++)
+                for(int value=0;value<256;value++)
+                    _environmentSeamLookup[x*256+value]=(byte)(value*(x+0.5f)/width);
             }
         }
 
@@ -300,23 +304,41 @@ namespace JUMP_and_RUN
             DrawEnvironmentRegion(graphics,current,_bgTheme,new Rectangle(Math.Max(0,right),0,Math.Max(0,ClientSize.Width-Math.Max(0,right)),ClientSize.Height));
             EnsureEnvironmentSeam();
             using (var seamGraphics=Graphics.FromImage(_environmentSeam))
-            for (int i=0;i<8;i++)
             {
-                int x=left+band*i/8, end=left+band*(i+1)/8;
-                if (end<=0 || x>=ClientSize.Width) continue;
                 seamGraphics.Clear(Color.Transparent);
-                seamGraphics.TranslateTransform(-x,0);
-                DrawEnvironmentRegion(seamGraphics,current,_bgTheme,new Rectangle(x,0,end-x,ClientSize.Height));
-                seamGraphics.ResetTransform();
-                _environmentBlendMatrix.Matrix33=(i+0.5f)/8f;
-                _environmentBlend.SetColorMatrix(_environmentBlendMatrix);
-                // GDI+ wendet die Farbmatrix sonst auf die große Quellgrafik an.
-                // Nur diesen wenige Pixel breiten Ausschnitt mit Alpha zeichnen.
-                var mode=graphics.CompositingMode;
-                graphics.CompositingMode=CompositingMode.SourceOver;
-                graphics.DrawImage(_environmentSeam,new Rectangle(x,0,end-x,ClientSize.Height),0,0,end-x,ClientSize.Height,GraphicsUnit.Pixel,_environmentBlend);
-                graphics.CompositingMode=mode;
+                seamGraphics.TranslateTransform(-left,0);
+                DrawEnvironmentRegion(seamGraphics,current,_bgTheme,new Rectangle(left,0,band,ClientSize.Height));
             }
+            BlendEnvironmentSeam();
+            var mode=graphics.CompositingMode;
+            graphics.CompositingMode=CompositingMode.SourceOver;
+            graphics.DrawImageUnscaled(_environmentSeam,left,0);
+            graphics.CompositingMode=mode;
+        }
+
+        private void BlendEnvironmentSeam()
+        {
+            // Ein schmaler vorbereiteter Puffer statt acht GDI-Zeichnungen mit
+            // Farbmatrix. Premultipliziertes Alpha bleibt für alle vier Kanäle korrekt.
+            int width=_environmentSeam.Width, height=_environmentSeam.Height;
+            byte[] pixels=_environmentSeamPixels, lookupTable=_environmentSeamLookup;
+            var data=_environmentSeam.LockBits(new Rectangle(0,0,width,height),
+                System.Drawing.Imaging.ImageLockMode.ReadWrite,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            try
+            {
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0,pixels,0,pixels.Length);
+                for(int y=0;y<height;y++)
+                for(int x=0;x<width;x++)
+                {
+                    int pixel=y*data.Stride+x*4, lookup=x*256;
+                    pixels[pixel]=lookupTable[lookup+pixels[pixel]];
+                    pixels[pixel+1]=lookupTable[lookup+pixels[pixel+1]];
+                    pixels[pixel+2]=lookupTable[lookup+pixels[pixel+2]];
+                    pixels[pixel+3]=lookupTable[lookup+pixels[pixel+3]];
+                }
+                System.Runtime.InteropServices.Marshal.Copy(pixels,0,data.Scan0,pixels.Length);
+            }
+            finally { _environmentSeam.UnlockBits(data); }
         }
 
         private void DrawSkylineLayer(Graphics g, Color fill, Color outline, float parallax, float baseY, int step, int seed, int minH, int maxH, int alphaFill, int alphaLine)
@@ -346,7 +368,7 @@ namespace JUMP_and_RUN
 
         }
 
-        private void DrawToastAndSummary(Graphics g)
+        private void DrawToast(Graphics g)
         {
             // Mini-Toast (oben mittig)
             if (_toastTimer > 0f && _achievementPopupQueue.Count == 0 && !string.IsNullOrWhiteSpace(_toastText))
@@ -360,25 +382,6 @@ namespace JUMP_and_RUN
                 g.DrawString(_toastText, _toastFont, Brushes.White, x, y);
             }
 
-            // Run-Zusammenfassung (kurz nach Run-Ende)
-            if (_summaryTimer > 0f)
-            {
-                string t =
-                    $"RUN SUMMARY  |  Meters: {_lastSummary.Meters:0.00}m   Score: {_lastSummary.Score}   Coins: {_lastSummary.Coins}\n" +
-                    $"Events: {_lastSummary.EventsSurvived}   Missionen: {_lastSummary.MissionsCompleted}   Penalty: -{_lastSummary.DeathPenaltyTotal}   BestCombo: {_lastSummary.BestCombo}   CP: {_lastSummary.Checkpoints}";
-
-                int textWidth = Math.Max(1, Math.Min(ClientSize.Width - 40, (int)Math.Ceiling(g.MeasureString(t, _summaryFont).Width)));
-                using (var format = new StringFormat { Alignment = StringAlignment.Center })
-                {
-                    float textHeight = g.MeasureString(t, _summaryFont, textWidth, format).Height;
-                    float x = (ClientSize.Width - textWidth) * 0.5f;
-                    float y = ClientSize.Height - textHeight - 18f;
-
-                    RectangleF bg = new RectangleF(x - 10f, y - 6f, textWidth + 20f, textHeight + 12f);
-                    g.FillRectangle(_toastBgBrush, bg);
-                    g.DrawString(t, _summaryFont, Brushes.White, new RectangleF(x, y, textWidth, textHeight), format);
-                }
-            }
         }
 
         private void DrawBackground(Graphics g)
@@ -389,6 +392,9 @@ namespace JUMP_and_RUN
             GetThemeColors(_bgTheme, out var top, out var bottom, out var gridC, out var fogC, out var neonA, out var neonB);
 
             DrawEnvironment(g);
+            // Jede Umgebung besitzt jetzt eine eigene Silhouette. Das Stadt-
+            // Raster und die Pixelglitches gehören nur zur Neonstadt.
+            bool neonCity = _bgTheme % ThemeCount == 0;
 
             // Sterne (Parallax)
             float wrap = Math.Max(2200f, ClientSize.Width * 3f);
@@ -423,7 +429,7 @@ namespace JUMP_and_RUN
             _bgNeonBrushB.Color = Color.FromArgb(aB, neonB.R, neonB.G, neonB.B);
             _bgNeonBrushGrid.Color = Color.FromArgb(aG, gridC.R, gridC.G, gridC.B);
 
-            for (int i = 0; i < _neonBlocks.Count; i++)
+            for (int i = 0; neonCity && i < _neonBlocks.Count; i++)
             {
                 var b = _neonBlocks[i];
                 float sx = b.X - (RenderCameraX * b.Parallax);
@@ -442,7 +448,7 @@ namespace JUMP_and_RUN
 
             // Skyline / Pixel City (2 Layer)
             float horizon = ClientSize.Height - GroundHeight - 14f;
-            if (_bgTheme%ThemeCount!=1 && _bgTheme%ThemeCount!=2)
+            if (neonCity)
                 DrawSkylineLayer(g, Color.Black, neonB, 0.30f, horizon + 6f, 28, 22000 + (_bgTheme % ThemeCount) * 131, 24, 76, 80, 95);
 
             // Neon Grid (mit Theme Variation)
@@ -452,10 +458,10 @@ namespace JUMP_and_RUN
 
             _bgGridPen.Color = gridC;
 
-            for (float x = -xOff; x < ClientSize.Width; x += step)
+            for (float x = -xOff; neonCity && x < ClientSize.Width; x += step)
                 g.DrawLine(_bgGridPen, x, 0, x, ClientSize.Height);
 
-            for (float y = -yOff; y < ClientSize.Height; y += step)
+            for (float y = -yOff; neonCity && y < ClientSize.Height; y += step)
                 g.DrawLine(_bgGridPen, 0, y, ClientSize.Width, y);
 
             g.SmoothingMode = oldMode;

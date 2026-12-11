@@ -106,7 +106,7 @@ namespace JUMP_and_RUN
 
         private void UpdateAchievementPopups(float dt)
         {
-            if (_achievementPopupQueue.Count == 0 || _summaryTimer > 0f)
+            if (_achievementPopupQueue.Count == 0 || _runResultPending || _runResultOpen)
                 return;
 
             // Wartende Meldungen behalten ihre volle Anzeigezeit.
@@ -124,7 +124,7 @@ namespace JUMP_and_RUN
 
         private void DrawAchievementPopups(Graphics g)
         {
-            if (_achievementPopupQueue.Count == 0 || _summaryTimer > 0f)
+            if (_achievementPopupQueue.Count == 0 || _runResultPending || _runResultOpen)
                 return;
 
             InitAchievementPopups();

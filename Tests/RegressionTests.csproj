@@ -20,9 +20,18 @@
     <Compile Include="ReleaseFoundationTests.cs" />
     <Compile Include="SequenceTests.cs" />
     <Compile Include="WorldReadabilityTests.cs" />
+    <Compile Include="PresentationTests.cs" />
+    <Compile Include="OverviewResultTests.cs" />
+    <Compile Include="NativeFlowTests.cs" />
+    <Compile Include="RunRulesTests.cs" />
+    <Compile Include="RepairTests.cs" />
+    <Compile Include="KeyboardBindingTests.cs" />
+    <Compile Include="GamepadTests.cs" />
+    <Compile Include="GameFeelTests.cs" />
     <Compile Include="BonusPerformanceTests.cs" />
     <Compile Include="EventPhaseTests.cs" />
     <Compile Include="DebouncedSaveTests.cs" />
+    <Compile Include="EncounterDesignTests.cs" />
     <Compile Include="ShopEnvironmentTests.cs" />
     <Compile Include="HazardTraversalTests.cs" />
     <Compile Include="RegressionTests.cs" /><Compile Include="ViewportTests.cs" /><Compile Include="GeneratorTests.cs" />

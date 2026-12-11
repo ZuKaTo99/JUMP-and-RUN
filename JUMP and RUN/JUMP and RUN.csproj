@@ -56,9 +56,39 @@
     <Compile Include="BackgroundFileWriter.cs" />
     <Compile Include="GameAudio.cs" />
     <Compile Include="FrameTimer.cs" />
+    <Compile Include="GameWindowHooks.cs" />
+    <Compile Include="KeyboardBindings.cs" />
+    <Compile Include="GamepadDevice.cs" />
+    <Compile Include="MenuGamepadNavigation.cs" />
+    <Compile Include="Form1.Gamepad.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="KeyBindingsForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="GameWarmup.cs" />
     <Compile Include="GameArt.cs" />
+    <Compile Include="GameMenuForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="RunResultsForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Form1.Results.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="MenuListView.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlsForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="LauncherForm.Menu.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="WorldArt.cs" />
+    <Compile Include="WorldArt.Pickups.cs" />
+    <Compile Include="WorldArt.Hardware.cs" />
     <Compile Include="Form1.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -102,6 +132,12 @@
     </Compile>
     <Compile Include="Form1.Render.cs">
       <DependentUpon>Form1.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Form1.Encounters.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Form1.CoinRoutes.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Form1.Spawn.cs">
@@ -148,6 +184,30 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Assets\hazard-kit-v1.png">
+      <LogicalName>JUMP_and_RUN.hazard-kit-v1.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\mechanism-kit-v1.png">
+      <LogicalName>JUMP_and_RUN.mechanism-kit-v1.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\crystal-mine-panorama-v1.png">
+      <LogicalName>JUMP_and_RUN.crystal-mine-panorama-v1.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\frozen-station-panorama-v1.png">
+      <LogicalName>JUMP_and_RUN.frozen-station-panorama-v1.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\storm-station-panorama-v1.png">
+      <LogicalName>JUMP_and_RUN.storm-station-panorama-v1.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\volcanic-foundry-panorama-v1.png">
+      <LogicalName>JUMP_and_RUN.volcanic-foundry-panorama-v1.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\orbital-hangar-panorama-v1.png">
+      <LogicalName>JUMP_and_RUN.orbital-hangar-panorama-v1.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\pickup-kit-v1.png">
+      <LogicalName>JUMP_and_RUN.pickup-kit-v1.png</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="Assets\platform-kit-v1.png">
       <LogicalName>JUMP_and_RUN.platform-kit-v1.png</LogicalName>
     </EmbeddedResource>

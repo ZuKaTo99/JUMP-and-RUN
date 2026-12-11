@@ -13,7 +13,7 @@ namespace JUMP_and_RUN
             if (_prepared) return;
             // Nur kompilieren, keine Probeschritte oder künstlichen Eingaben:
             // seltene Sprung-/Dash-Zweige sollen nicht erst im laufenden Frame JITten.
-            foreach (Type type in new[]{typeof(Form1),typeof(GameAudio),typeof(GameArt),typeof(FrameTimer),typeof(AchievementStore)})
+            foreach (Type type in new[]{typeof(Form1),typeof(GameAudio),typeof(GameArt),typeof(WorldArt),typeof(FrameTimer),typeof(AchievementStore)})
                 PrepareType(type);
             ThreadPool.QueueUserWorkItem(_=>{});
             _prepared=true;

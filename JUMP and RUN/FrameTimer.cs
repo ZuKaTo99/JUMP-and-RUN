@@ -41,7 +41,23 @@ namespace JUMP_and_RUN
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetWaitableTimer(SafeWaitHandle timer,ref long due,int period,IntPtr callback,IntPtr argument,bool resume);
 
-        internal FrameTimer(Control owner) { _owner=owner; }
+        internal FrameTimer(Control owner)
+        {
+            _owner=owner;
+            _owner.HandleDestroyed+=OwnerHandleDestroyed;
+            _owner.HandleCreated+=OwnerHandleCreated;
+        }
+        private void OwnerHandleDestroyed(object sender,EventArgs e)
+        {
+            // Windows kann einen geposteten Aufruf zusammen mit dem Handle verwerfen.
+            // Alte Aufrufe dürfen den neuen Handle weder blockieren noch freigeben.
+            Interlocked.Increment(ref _generation);
+            Interlocked.Exchange(ref _queued,0);
+        }
+        private void OwnerHandleCreated(object sender,EventArgs e)
+        {
+            if(Volatile.Read(ref _disposed)==0)_changed.Set();
+        }
         public void Start()
         {
             if (Volatile.Read(ref _disposed)!=0) return;
@@ -58,22 +74,25 @@ namespace JUMP_and_RUN
         public void Stop()
         {
             if (Volatile.Read(ref _disposed)!=0) return;
-            Volatile.Write(ref _enabled,0); Interlocked.Increment(ref _generation); _changed.Set();
+            Volatile.Write(ref _enabled,0); Interlocked.Increment(ref _generation);
+            Interlocked.Exchange(ref _queued,0); _changed.Set();
         }
 
         private void PostTick(int generation)
         {
-            if (Interlocked.CompareExchange(ref _queued,1,0)!=0) return;
+            if (Interlocked.CompareExchange(ref _queued,generation,0)!=0) return;
+            if(generation!=Volatile.Read(ref _generation) || !Enabled || !_owner.IsHandleCreated)
+            {Interlocked.CompareExchange(ref _queued,0,generation);return;}
             try
             {
                 _owner.BeginInvoke((MethodInvoker)(()=>
                 {
-                    Interlocked.Exchange(ref _queued,0);
-                    if (Volatile.Read(ref _disposed)==0 && Enabled && generation==Volatile.Read(ref _generation))
+                    bool current=Interlocked.CompareExchange(ref _queued,0,generation)==generation;
+                    if (current && Volatile.Read(ref _disposed)==0 && Enabled && generation==Volatile.Read(ref _generation))
                         Tick?.Invoke(this,EventArgs.Empty);
                 }));
             }
-            catch (InvalidOperationException) { Interlocked.Exchange(ref _queued,0); }
+            catch (InvalidOperationException) { Interlocked.CompareExchange(ref _queued,0,generation); }
         }
 
         private void Run()
@@ -124,6 +143,8 @@ namespace JUMP_and_RUN
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed,1)!=0) return;
+            _owner.HandleDestroyed-=OwnerHandleDestroyed;
+            _owner.HandleCreated-=OwnerHandleCreated;
             Volatile.Write(ref _enabled,0); Interlocked.Increment(ref _generation); _changed.Set();
             if (_thread==null) _changed.Dispose();
             else _thread.Join(250);

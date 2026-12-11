@@ -10,13 +10,18 @@ namespace JUMP_and_RUN
 {
     public partial class Form1 : Form
     {
+        protected override bool ProcessCmdKey(ref Message message,Keys keyData)
+        {
+            Keys key=keyData & Keys.KeyCode;
+            if((KeyboardBindings.IsKey(InputAction.Pause,key) || KeyboardBindings.IsKey(InputAction.Fullscreen,key) || KeyboardBindings.IsKey(InputAction.Restart,key)) && GameWindowHooks.IsRepeatedKey(message))return true;
+            return base.ProcessCmdKey(ref message,keyData);
+        }
         private readonly HashSet<Keys> _heldKeys = new HashSet<Keys>();
 
-        private bool leftHeld => _heldKeys.Contains(Keys.A) || _heldKeys.Contains(Keys.Left);
-        private bool rightHeld => _heldKeys.Contains(Keys.D) || _heldKeys.Contains(Keys.Right);
-        private bool jumpHeld => _heldKeys.Contains(Keys.Space);
-        private bool _dashHeld => _heldKeys.Contains(Keys.ShiftKey)
-            || _heldKeys.Contains(Keys.LShiftKey) || _heldKeys.Contains(Keys.RShiftKey);
+        private bool leftHeld => padLeft || KeyboardBindings.IsHeld(InputAction.Left,_heldKeys);
+        private bool rightHeld => padRight || KeyboardBindings.IsHeld(InputAction.Right,_heldKeys);
+        private bool jumpHeld => padJump || KeyboardBindings.IsHeld(InputAction.Jump,_heldKeys);
+        private bool _dashHeld => padDash || KeyboardBindings.IsHeld(InputAction.Dash,_heldKeys);
 
         private string TrimName(string s, int max)
         {
@@ -28,32 +33,34 @@ namespace JUMP_and_RUN
 
         private void Form1_KeyDown(object sender, KeyEventArgs e)
         {
+            if(_runResultPending || _runResultOpen)return;
             bool dashWasHeld = _dashHeld;
             if (!_heldKeys.Add(e.KeyCode)) return;
+            padUsed=false;
 
-            if (e.KeyCode == Keys.Escape)
+            if (KeyboardBindings.IsKey(InputAction.Pause,e.KeyCode))
             {
                 ShowPauseMenu();
                 return;
             }
 
-            if (e.KeyCode == Keys.F11)
+            if (KeyboardBindings.IsKey(InputAction.Fullscreen,e.KeyCode))
             {
                 ToggleFullscreen();
                 return;
             }
 
-            if (e.KeyCode == Keys.Space)
+            if (KeyboardBindings.IsKey(InputAction.Jump,e.KeyCode))
                 jumpBufferTimer = JumpBufferTime;
 
             // Dash / Air-Dash (Shift)
-            if (e.KeyCode == Keys.ShiftKey || e.KeyCode == Keys.LShiftKey || e.KeyCode == Keys.RShiftKey)
+            if (KeyboardBindings.IsKey(InputAction.Dash,e.KeyCode))
             {
                 if (!dashWasHeld)
                     TryStartDash();
             }
 
-            if (e.KeyCode == Keys.R)
+            if (KeyboardBindings.IsKey(InputAction.Restart,e.KeyCode))
                 RestartRun();
         }
 

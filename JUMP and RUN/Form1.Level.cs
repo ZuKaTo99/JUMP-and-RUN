@@ -12,6 +12,9 @@ namespace JUMP_and_RUN
     {
         private void CreateLevel()
         {
+            AutoRunner=AppSettings.AutoRun;
+            _bestRuns=HighscoreStore.LoadTopForMode(BestRunsKeep,AutoRunner?RunMode.Hardcore:RunMode.Normal);
+            _runRecorded=false;_runResultPending=false;
             _platforms.Clear();
             _fallingPlatforms.Clear();
             _movingPlatforms.Clear();
@@ -64,6 +67,10 @@ namespace JUMP_and_RUN
 
             _hazardCooldown = 2;
             _chunksSinceHard = 0;
+            _encounterActive = false;
+            _encounterKind = _lastEncounterKind = EncounterKind.Intro;
+            _encounterSerial = _sectionsSinceRecovery = 0;
+            _directorStage=-1;
 
             pendingGameOver = false;
 
@@ -143,6 +150,8 @@ namespace JUMP_and_RUN
             playerY = spawnY;
             velX = 0f;
             velY = 0f;
+            _runnerFacesLeft = false;
+            _landingPoseTimer=_takeoffPoseTimer=_landingPoseStrength=0f;
             onGround = true;
             _standingMovingPlatform = null;
             _onIce = false;
@@ -154,7 +163,7 @@ namespace JUMP_and_RUN
             padTriggerCooldown = 0f;
 
             // Befehle bleiben bis KeyUp gedrückt, damit R beim Respawn nicht wiederholt auslöst.
-            _heldKeys.RemoveWhere(key => key != Keys.R && key != Keys.F11 && key != Keys.Escape);
+            _heldKeys.RemoveWhere(key => !KeyboardBindings.IsKey(InputAction.Restart,key) && !KeyboardBindings.IsKey(InputAction.Fullscreen,key) && !KeyboardBindings.IsKey(InputAction.Pause,key));
             jumpBufferTimer = 0f;
             coyoteTimer = 0f;
 
@@ -457,6 +466,10 @@ namespace JUMP_and_RUN
                 HazardCooldown = _hazardCooldown
             };
             snap.Event = _eventSection?.Clone();
+            snap.LastEncounter = _lastEncounterKind;
+            snap.EncounterSerial = _encounterSerial;
+            snap.SectionsSinceRecovery = _sectionsSinceRecovery;
+            snap.DirectorStage=_directorStage;
             snap.EventStartDeaths = _eventStartDeaths;
             snap.EventTimer = _eventTimer;
             snap.EventHazardsPending = _eventHazardsPending;
@@ -581,6 +594,11 @@ namespace JUMP_and_RUN
             _airDashesLeft = 1;
 
             _eventSection = _checkpointSnapshot.Event?.Clone();
+            _encounterActive = false;
+            _lastEncounterKind = _encounterKind = _checkpointSnapshot.LastEncounter;
+            _encounterSerial = _checkpointSnapshot.EncounterSerial;
+            _sectionsSinceRecovery = _checkpointSnapshot.SectionsSinceRecovery;
+            _directorStage=_checkpointSnapshot.DirectorStage;
             _activeEvent = _eventSection == null ? RunEventKind.None : _eventSection.Kind;
             _eventTimer = _eventSection == null ? 0f : _checkpointSnapshot.EventTimer;
             _windVel = 0f;
@@ -664,7 +682,8 @@ namespace JUMP_and_RUN
                 return;
             }
 
-            RestartRun();
+            if(_gameStarted)RequestRunResult(false);
+            else RestartRun();
         }
 
 
@@ -845,7 +864,6 @@ namespace JUMP_and_RUN
                 MissionsCompleted = _runMissionsCompletedThisRun
             };
 
-            _summaryTimer = 3.0f;
         }
     }
 }

@@ -86,6 +86,9 @@ internal static partial class RegressionTests
         Expect(!ReferenceEquals(source,factory) && !ReferenceEquals(source,ruins) && !ReferenceEquals(factory,ruins),"Environment slots reuse the same panorama");
         Expect(factory.GetPixel(0,0).A==0 && ruins.GetPixel(0,0).A==0,"New environments have opaque skies");
         Expect(ReferenceEquals(factory,Call(GameType("GameArt"),"EnvironmentPanorama",9)) && ReferenceEquals(ruins,Call(GameType("GameArt"),"EnvironmentPanorama",10)),"Environment cycle does not repeat after 2400m");
+        var environments=Enumerable.Range(0,8).Select(i=>(Bitmap)Call(GameType("GameArt"),"EnvironmentPanorama",i)).ToArray();
+        Expect(environments.Distinct().Count()==8,"Some environments still use recolored city images");
+        foreach(var panorama in environments)Expect(panorama.Width>panorama.Height && panorama.GetPixel(0,0).A==0,"Environment has an opaque sky or invalid dimensions");
         using(var game=Seeded(309))
         {
             Call(game,"CreateLevel"); Call(game,"ApplyCosmeticsFromSettings");
@@ -108,7 +111,7 @@ internal static partial class RegressionTests
             }
             game.ClientSize=new Size(1920,1080);
             RenderPlaythrough(game,Path.Combine(output,"environment-fullhd.png"));
-            foreach(int theme in new[]{1,2})
+            foreach(int theme in Enumerable.Range(1,7))
             {
                 Set(game,"_bgTheme",theme); Set(game,"farthestX",(float)Get(game,"runStartX")+(theme*300f+20f)*50f);
                 Set(game,"_difficultyTier",theme);
@@ -116,7 +119,7 @@ internal static partial class RegressionTests
             }
         }
         TestEnvironmentTransitions(output);
-        Console.WriteLine("PASS: three distinct embedded panoramas, eight themes, opaque copy edges, cache reuse, unchanged gameplay geometry and full-HD renders");
+        Console.WriteLine("PASS: eight distinct embedded panoramas, transparent skies, opaque copy edges, cache reuse, unchanged geometry and full-HD renders");
     }
 
     static void TestEnvironmentTransitions(string output)
@@ -132,12 +135,15 @@ internal static partial class RegressionTests
                 Expect((int)Get(game,"_bgTheme")== (int)(meters/300f),"Background changed at the wrong distance: "+meters);
             }
             Call(game,"PrepareBackgroundForRun");
+            var seam=(Bitmap)Get(game,"_environmentSeam");
+            var seamPixels=(byte[])Get(game,"_environmentSeamPixels");
+            Expect(seam.Width<=144 && seamPixels.Length==seam.Width*seam.Height*4,"Transition buffer is not bounded to its narrow seam");
             var layers=(Array)Get(game,"_environmentLayers");
             var cached=layers.Cast<object>().ToArray();
             Expect(cached.Length==8 && cached.All(layer=>layer!=null),"Environment cache is not prepared before running");
             Expect(ReferenceEquals(cached[0],Call(game,"GetEnvironmentLayer",8)),"Theme cycle allocates another cache slot");
             string geometry=Geometry(game);
-            foreach(int theme in new[]{1,2,8,9,10})
+            foreach(int theme in Enumerable.Range(1,10))
             using(var previous=new Bitmap(900,500))
             using(var current=new Bitmap(900,500))
             using(var frame=new Bitmap(900,500))
@@ -172,6 +178,7 @@ internal static partial class RegressionTests
                         RenderPlaythrough(game,Path.Combine(output,"transition-"+theme+"-"+(int)(fraction*100)+".png"));
                     }
                     Expect(cached.Where((layer,index)=>!ReferenceEquals(layer,layers.GetValue(index))).Count()==0,"Transition rebuilt a prepared layer");
+                    Expect(ReferenceEquals(seamPixels,Get(game,"_environmentSeamPixels")),"Transition allocates another pixel buffer per frame");
                 }
             }
             Expect(Geometry(game)==geometry,"Environment transition changed level geometry");

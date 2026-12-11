@@ -11,6 +11,11 @@ namespace JUMP_and_RUN
         private static Bitmap _runner;
         private static Bitmap _city;
         private static Bitmap _factory, _ruins;
+        private static readonly Bitmap[] ExtraEnvironments = new Bitmap[5];
+        private static readonly string[] ExtraEnvironmentFiles = {
+            "crystal-mine-panorama-v1.png", "frozen-station-panorama-v1.png",
+            "storm-station-panorama-v1.png", "volcanic-foundry-panorama-v1.png", "orbital-hangar-panorama-v1.png"
+        };
         private static Bitmap LoadPanorama(string file)
         {
             using (var stream = typeof(GameArt).Assembly.GetManifestResourceStream("JUMP_and_RUN." + file))
@@ -30,6 +35,7 @@ namespace JUMP_and_RUN
             int index = (theme % 8 + 8) % 8;
             if (index == 1) return _factory ?? (_factory = LoadPanorama("maintenance-factory-panorama-v1.png"));
             if (index == 2) return _ruins ?? (_ruins = LoadPanorama("overgrown-ruins-panorama-v1.png"));
+            if (index >= 3) return ExtraEnvironments[index-3] ?? (ExtraEnvironments[index-3] = LoadPanorama(ExtraEnvironmentFiles[index-3]));
             return CityPanorama;
         }
         private static readonly Rectangle[] Frames = new Rectangle[8];
@@ -117,20 +123,25 @@ namespace JUMP_and_RUN
         internal static void DrawRunner(Graphics graphics, RectangleF actor, int frame, bool faceLeft,
             ImageAttributes tint, PointF[] destination)
         {
+            DrawRunnerPose(graphics,actor,frame,faceLeft,tint,destination,1f,1f,0f);
+        }
+        internal static void DrawRunnerPose(Graphics graphics,RectangleF actor,int frame,bool faceLeft,
+            ImageAttributes tint,PointF[] destination,float scaleX,float scaleY,float lean)
+        {
             Prepare();
             Bitmap sprite = Sprites[frame];
             float center = actor.Left + actor.Width * 0.5f;
-            float w = sprite.Width, h = sprite.Height;
+            float w = sprite.Width*scaleX, h = sprite.Height*scaleY;
             float x = center - w * 0.5f;
             float y = actor.Bottom - h;
             if (faceLeft)
             {
                 x = 2f * center - x - w;
-                destination[0] = new PointF(x + w, y); destination[1] = new PointF(x, y); destination[2] = new PointF(x + w, y + h);
+                destination[0] = new PointF(x + w+lean, y); destination[1] = new PointF(x+lean, y); destination[2] = new PointF(x + w, y + h);
             }
             else
             {
-                destination[0] = new PointF(x, y); destination[1] = new PointF(x + w, y); destination[2] = new PointF(x, y + h);
+                destination[0] = new PointF(x+lean, y); destination[1] = new PointF(x + w+lean, y); destination[2] = new PointF(x, y + h);
             }
             var interpolation = graphics.InterpolationMode;
             graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear;
@@ -141,6 +152,7 @@ namespace JUMP_and_RUN
         internal static void Dispose()
         {
             WorldArt.Dispose();
+            for (int i=0;i<ExtraEnvironments.Length;i++) { ExtraEnvironments[i]?.Dispose(); ExtraEnvironments[i]=null; }
             _runner?.Dispose(); _runner = null; _frameHeight = 0;
             _city?.Dispose(); _city = null;
             _factory?.Dispose(); _factory = null;
