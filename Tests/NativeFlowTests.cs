@@ -118,6 +118,7 @@ internal static partial class RegressionTests
                 driver.ExpectWindow("RunResultsForm",form=>
                 {
                     Expect((bool)Get(running,"_runResultOpen") && !ClockRunning(running),"Real modal result does not pause clock");
+                    WaitRunWrites();
                     Expect(HighscoreStore.LoadAll().Count==records+1,"Native death result lost/doubled run");
                     Expect(((Control)form.AcceptButton).Focused,"Death result focus disagrees with primary replay action");
                     Expect(PreprocessKey(form,Keys.Enter,true) && form.DialogResult==DialogResult.None,"Held Enter activates result action");
@@ -175,7 +176,7 @@ internal static partial class RegressionTests
                 driver.ExpectWindow("Form1",form=>
                 {
                     Expect(ClockRunning(running),"Clock does not resume after focus pause");
-                    NativeFlowKey(running,Keys.R);Expect(HighscoreStore.LoadAll().Count==records+2,"Real quick restart loses previous run");
+                    NativeFlowKey(running,Keys.R);WaitRunWrites();Expect(HighscoreStore.LoadAll().Count==records+2,"Real quick restart loses previous run");
                     Expect(PreprocessKey(running,Keys.R,true),"Repeated native R is not consumed");NativeFlowKey(running,Keys.R,true);
                     Expect(HighscoreStore.LoadAll().Count==records+2,"Held R repeatedly records/restarts run");NativeFlowKeyUp(running,Keys.R);
                     Set(running,"farthestX",(float)Get(running,"runStartX")+3*50f);NativeFlowKey(running,Keys.Escape);
@@ -183,6 +184,7 @@ internal static partial class RegressionTests
                 driver.ExpectWindow("PauseMenuForm",form=>ClickMenu(form,"pauseExitToMenu"));
                 driver.ExpectWindow("RunResultsForm",form=>
                 {
+                    WaitRunWrites();
                     Expect(HighscoreStore.LoadAll().Count==records+3 && !ClockRunning(running),"Real pause-exit result loses run or resumes");
                     Expect(form.AcceptButton==MenuControl(form,"resultMenu"),"Native pause exit has wrong default action");
                     Expect(PreprocessKey(form,Keys.Enter,false),"Fresh Enter does not select native main-menu action");

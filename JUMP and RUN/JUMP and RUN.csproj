@@ -74,6 +74,12 @@
     <Compile Include="RunResultsForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="RunSummary.cs" />
+    <Compile Include="RunRecordResult.cs" />
+    <Compile Include="RunResultsForm.Rendering.cs">
+      <DependentUpon>RunResultsForm.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Form1.Results.cs">
       <SubType>Form</SubType>
     </Compile>

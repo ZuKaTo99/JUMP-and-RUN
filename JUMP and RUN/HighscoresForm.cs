@@ -18,6 +18,7 @@ namespace JUMP_and_RUN
         private readonly Label _status=new Label(),_empty=new Label(),_totals=new Label();
         private readonly ImageList _rowHeightImages=new ImageList();
         private readonly MenuButton _btnReset,_btnDelete,_btnBack;
+        private bool _archivePending;
         private static readonly CultureInfo De=CultureInfo.GetCultureInfo("de-DE");
 
         public HighscoresForm()
@@ -60,6 +61,16 @@ namespace JUMP_and_RUN
             _mode.SelectedIndexChanged+=(_,__)=>ApplyFilters();
             _list.SelectedIndexChanged+=(_,__)=>UpdateActions();_list.SizeChanged+=(_,__)=>FitColumns();
             Shown+=(_,__)=>Reload();Reload();
+            Shown+=RefreshPendingRuns;
+        }
+        private async void RefreshPendingRuns(object sender,EventArgs e)
+        {
+            var pending=HighscoreStore.FlushPendingRunsAsync();
+            if(pending.IsCompleted)return;
+            _archivePending=true;_status.Text="Run wird noch gespeichert …";UpdateActions();
+            await pending;
+            if(IsDisposed || Disposing)return;
+            _archivePending=false;_status.Text="";Reload();
         }
         private void Reload()
         {
@@ -100,7 +111,7 @@ namespace JUMP_and_RUN
             FitColumns();UpdateActions();
         }
         private void UpdateActions()
-        {_btnDelete.Enabled=_list.SelectedItems.Count==1;_btnReset.Enabled=_all.Count>0;}
+        {_btnDelete.Enabled=!_archivePending&&_list.SelectedItems.Count==1;_btnReset.Enabled=!_archivePending&&_all.Count>0;}
         private HighscoreEntry SelectedRun()=>_list.SelectedItems.Count==1?_list.SelectedItems[0].Tag as HighscoreEntry:null;
         private bool DeleteRun(HighscoreEntry entry)
         {

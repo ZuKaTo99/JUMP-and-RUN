@@ -15,10 +15,12 @@ internal static partial class RegressionTests
             Call(game,"CreateLevel");AppSettings.AutoRun=true;Call(game,"UpdateGame",1f/180f);
             Expect(!(bool)Get(game,"AutoRunner"),"Changing settings changes a running normal game");
             Set(game,"farthestX",(float)Get(game,"runStartX")+5*50f);Call(game,"RecordRunIfMeaningful");
+            WaitRunWrites();
             Expect(HighscoreStore.LoadLatest(1)[0].Mode==RunMode.Normal,"Recorded mode follows pending setting instead of run rules");
             Call(game,"CreateLevel");Expect((bool)Get(game,"AutoRunner"),"New run ignores selected hardcore mode");
             AppSettings.AutoRun=false;Call(game,"UpdateGame",1f/180f);Expect((bool)Get(game,"AutoRunner"),"Running hardcore game can switch to normal");
             Set(game,"farthestX",(float)Get(game,"runStartX")+6*50f);Call(game,"RecordRunIfMeaningful");
+            WaitRunWrites();
             Expect(HighscoreStore.LoadLatest(1)[0].Mode==RunMode.Hardcore,"Hardcore record lost run mode");
             string before=Geometry(game);
             using(var bitmap=new Bitmap(900,500))using(var g=Graphics.FromImage(bitmap))Call(game,"Form1_Paint",game,new PaintEventArgs(g,game.ClientRectangle));

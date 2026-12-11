@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace JUMP_and_RUN
 {
@@ -32,6 +34,12 @@ namespace JUMP_and_RUN
     public static class HighscoreStore
     {
         private static readonly object _lock = new object();
+        private static readonly object RunQueueLock = new object(), CacheLock = new object();
+        private static readonly Dictionary<string, HighscoreEntry[]> CachedRuns = new Dictionary<string, HighscoreEntry[]>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, Task<RunRecordResult>> RunWrites = new Dictionary<string, Task<RunRecordResult>>();
+        private static Task runWriteTail = Task.CompletedTask;
+        private static int pendingRunWrites;
+        internal static Action<string, string[]> RunWriteOverride = null;
 
         private const int MaxRuns = 5000;
 
@@ -42,42 +50,89 @@ namespace JUMP_and_RUN
 
         public static List<HighscoreEntry> LoadTop(int keep)
         {
-            lock (_lock)
-            {
-                try
-                {
-                    var list = LoadAll_NoLock();
-                    return SortByScore(list).Take(Math.Max(1, keep)).ToList();
-                }
-                catch
-                {
-                    return new List<HighscoreEntry>();
-                }
-            }
+            return SortByScore(LoadAll()).Take(Math.Max(1, keep)).ToList();
         }
 
         public static List<HighscoreEntry> LoadLatest(int keep)
         {
-            lock (_lock)
-            {
-                try
-                {
-                    var list = LoadAll_NoLock();
-                    return SortByLatest(list).Take(Math.Max(1, keep)).ToList();
-                }
-                catch
-                {
-                    return new List<HighscoreEntry>();
-                }
-            }
+            return SortByLatest(LoadAll()).Take(Math.Max(1, keep)).ToList();
         }
 
         public static List<HighscoreEntry> LoadAll()
         {
-            lock (_lock)
+            string path = FilePath;
+            // Menus and new runs can use the last complete archive while a write is pending.
+            if (Volatile.Read(ref pendingRunWrites) > 0 || !Monitor.TryEnter(_lock)) return Cached(path);
+            try
             {
-                try { return LoadAll_NoLock(); }
+                try { var entries = LoadAll_NoLock(); Remember(path, entries); return entries; }
                 catch { return new List<HighscoreEntry>(); }
+            }
+            finally { Monitor.Exit(_lock); }
+        }
+
+        private static HighscoreEntry Copy(HighscoreEntry entry)
+            => new HighscoreEntry {Name=entry.Name,Score=entry.Score,Meters=entry.Meters,Coins=entry.Coins,Deaths=entry.Deaths,
+                Mode=entry.Mode,TimeUtcTicks=entry.TimeUtcTicks,IsLegacy=entry.IsLegacy,SourceLine=entry.SourceLine};
+
+        private static void Remember(string path, IEnumerable<HighscoreEntry> entries)
+        {
+            var snapshot = entries.Select(Copy).ToArray();
+            lock (CacheLock) { if(CachedRuns.Count > 8)CachedRuns.Clear(); CachedRuns[path] = snapshot; }
+        }
+
+        private static List<HighscoreEntry> Cached(string path)
+        {
+            lock (CacheLock) return CachedRuns.TryGetValue(path, out var entries) ? entries.Select(Copy).ToList() : new List<HighscoreEntry>();
+        }
+
+        internal static Task FlushPendingRunsAsync()
+        { lock(RunQueueLock) return runWriteTail; }
+
+        internal static Task<RunRecordResult> RecordRunAsync(RunSummary run, bool retry = false)
+        {
+            string path = FilePath, key = path + "|" + run.TimeUtcTicks;
+            lock (RunQueueLock)
+            {
+                if(RunWrites.TryGetValue(key,out var existing) && (!retry || !existing.IsCompleted || existing.Result.Saved))return existing;
+                Interlocked.Increment(ref pendingRunWrites);
+                var task = runWriteTail.ContinueWith(_ => WriteRun(path, run), CancellationToken.None,
+                    TaskContinuationOptions.None, TaskScheduler.Default);
+                RunWrites[key] = task; runWriteTail = task;
+                task.ContinueWith(_ => Interlocked.Decrement(ref pendingRunWrites),CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);
+                if(RunWrites.Count > 128)
+                    foreach(var old in RunWrites.Where(pair=>pair.Key!=key && pair.Value.IsCompleted).Take(64).Select(pair=>pair.Key).ToArray())RunWrites.Remove(old);
+                return task;
+            }
+        }
+
+        private static RunRecordResult WriteRun(string path, RunSummary run)
+        {
+            if(run.Meters < 1f)return new RunRecordResult(run,true,false,0,0,false);
+            bool history = false, previous = false; int bestScore = 0; float bestMeters = 0;
+            lock(_lock)
+            {
+                try
+                {
+                    var lines = File.Exists(path) ? File.ReadAllLines(path,Encoding.UTF8).ToList() : new List<string>();
+                    var entries = ParseLines(lines);
+                    string player = PlayerProfiles.Key(run.PlayerName);
+                    var prior = entries.Where(e=>PlayerProfiles.Key(e.Name)==player && e.Mode==run.Mode && e.TimeUtcTicks!=run.TimeUtcTicks).ToArray();
+                    previous = prior.Length > 0; history = true;
+                    if(previous){bestScore=prior.Max(e=>e.Score);bestMeters=prior.Max(e=>e.Meters);}
+                    if(!entries.Any(e=>e.TimeUtcTicks==run.TimeUtcTicks && e.Mode==run.Mode && PlayerProfiles.Key(e.Name)==player))
+                    {
+                        var entry = new HighscoreEntry {Name=run.PlayerName,Score=run.Score,Meters=run.Meters,Coins=run.Coins,
+                            Deaths=run.Deaths,Mode=run.Mode,TimeUtcTicks=run.TimeUtcTicks};
+                        lines.Add(ToLine(entry)); TrimIfTooLarge(lines);
+                        var write=RunWriteOverride;
+                        if(write!=null)write(path,lines.ToArray());else PlayerProfiles.WriteAllLines(path,lines);
+                    }
+                    Remember(path,ParseLines(lines));
+                    return new RunRecordResult(run,true,previous,bestScore,bestMeters,true);
+                }
+                catch { return new RunRecordResult(run,history,previous,bestScore,bestMeters,false); }
             }
         }
 
@@ -122,6 +177,7 @@ namespace JUMP_and_RUN
                     lines.Add(ToLine(entry));
                     TrimIfTooLarge(lines);
                     PlayerProfiles.WriteAllLines(FilePath, lines);
+                    Remember(FilePath, ParseLines(lines));
                 }
                 catch
                 {
@@ -137,6 +193,7 @@ namespace JUMP_and_RUN
                 {
                     if (File.Exists(FilePath))
                         File.Delete(FilePath);
+                    Remember(FilePath, Enumerable.Empty<HighscoreEntry>());
                     return true;
                 }
                 catch
@@ -175,6 +232,7 @@ namespace JUMP_and_RUN
                     if (index < 0) return false;
                     lines.RemoveAt(index);
                     PlayerProfiles.WriteAllLines(FilePath, lines);
+                    Remember(FilePath, ParseLines(lines));
                     entry.Deleted = true;
                     return true;
                 }
@@ -204,10 +262,13 @@ namespace JUMP_and_RUN
         }
 
         private static List<HighscoreEntry> LoadAll_NoLock()
+            => ParseLines(ReadLines_NoLock());
+
+        private static List<HighscoreEntry> ParseLines(IEnumerable<string> lines)
         {
             var list = new List<HighscoreEntry>();
 
-            foreach (string raw in ReadLines_NoLock())
+            foreach (string raw in lines)
             {
                 if (string.IsNullOrWhiteSpace(raw)) continue;
 

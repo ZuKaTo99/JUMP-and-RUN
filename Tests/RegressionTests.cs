@@ -200,7 +200,10 @@ internal static partial class RegressionTests
             Call(game, "UpdateGame", 1f / 180f); Expect((int)Get(game, "_shieldSaves") == 1, "Protection consumed another shield save");
             Call(game, "CreateLevel"); Set(game, "_shieldActive", true); Set(game, "playerX", 1000f);
             Set(game, "playerY", 460f - (float)Get(game, "playerH")); Set(game, "onGround", false);
+            Set(game, "_gameStarted", true); Set(game, "_gameHasFocus", false);
             Call(game, "UpdateGame", 1f / 180f);
+            Expect((bool)Get(game, "_runResultPending"), "Lava does not request the terminal result");
+            Call(game, "CaptureRunSummary");
             Expect((int)Get(Get(game, "_lastSummary"), "Deaths") == 1, "Shield or respawn protection bypassed lava");
         }
         Console.WriteLine("PASS: input aliases, pause/focus, held/second jump, air dash, shield and lava");
@@ -247,6 +250,8 @@ internal static partial class RegressionTests
         bool presentationOnly = args.Contains("--presentation");
         bool enduranceOnly = args.Contains("--endurance");
         bool flowOnly=args.Contains("--flow");
+        bool resultsOnly=args.Contains("--results");
+        bool resultCharacter=args.Contains("--result-character");
         string requestedOutput = args.FirstOrDefault(arg => !arg.StartsWith("--"));
         string output = Path.GetFullPath(requestedOutput ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TestResults", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 8)));
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
@@ -270,6 +275,8 @@ internal static partial class RegressionTests
             else if (balanceOnly) {TestGameFeel(output);TestEncounterDesign(output);RecordEncounterBalance(output);}
             else if (eventsOnly) {TestEventPhases(output);using(var game=new Form1())TestHud(game,output);}
             else if (shopOnly) {TestShop(output);TestEnvironmentArt(output);}
+            else if(resultCharacter){TestResultCharacter(output);TestResultDetailsFlow(output);}
+            else if(resultsOnly){TestRunResultMenus(output);TestRunResultFlow();}
             else if(flowOnly){TestRestoredEffects(output);TestFrameClockHandleChanges();TestKeyboardBindings(output);TestGamepadInput();TestGamepadMenus();TestRunRules(output);TestDashDirection();TestNativeMenuFlow(output);}
             else if (presentationOnly) {TestForegroundArt(output);TestMainMenus(output);TestOverviewMenus(output);TestRunResultMenus(output);TestRunResultFlow();TestNativeMenuFlow(output);}
             else if (performanceOnly) {TestRunnerArt(output);TestFramePacing();BenchmarkRendering(output);BenchmarkStomperRendering(output);}
@@ -310,6 +317,6 @@ internal static partial class RegressionTests
             return 0;
         }
         catch (Exception e) { Console.WriteLine(e); File.WriteAllText(Path.Combine(output, "result.txt"), e.ToString()); return 1; }
-        finally { Call(GameType("AchievementStore"),"Flush");AppSettings.Save(); PlayerStatsStore.Flush(); Call(GameType("GamepadDevice"),"Dispose");Call(GameType("GameAudio"), "Dispose"); Call(GameType("GameArt"), "Dispose"); }
+        finally { WaitRunWrites();Call(GameType("AchievementStore"),"Flush");AppSettings.Save(); PlayerStatsStore.Flush(); Call(GameType("GamepadDevice"),"Dispose");Call(GameType("GameAudio"), "Dispose"); Call(GameType("GameArt"), "Dispose"); }
     }
 }

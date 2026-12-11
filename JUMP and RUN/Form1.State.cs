@@ -320,6 +320,8 @@ namespace JUMP_and_RUN
 
         private int coinsCollected = 0;
         private int _coinsPickedUpThisRun;
+        private int _mainPathCoins, _bonusPathCoins, _bonusCompletionCoins, _eventCoins, _missionCoins;
+        private readonly List<AchievementId> _newRunMilestones = new List<AchievementId>();
         private int score = 0;
         private int deaths = 0;
 
@@ -395,19 +397,6 @@ namespace JUMP_and_RUN
         private float _toastTimer = 0f;
 
         // Snapshot for the paused result screen.
-        internal struct RunSummary
-        {
-            public float Meters;
-            public int Score;
-            public int Coins;
-            public int Deaths;
-            public long DeathPenaltyTotal;
-            public int BestCombo;
-            public int Checkpoints;
-            public int EventsSurvived;
-            public int MissionsCompleted;
-        }
-
         private RunSummary _lastSummary;
 
 
@@ -501,6 +490,7 @@ namespace JUMP_and_RUN
 
             _bonusScore += scoreBonus;
             coinsCollected += coinBonus;
+            _eventCoins += coinBonus;
             AppSettings.AddCoins(coinBonus);
             PlayerStatsStore.AddCoins(AppSettings.PlayerName, coinBonus);
 

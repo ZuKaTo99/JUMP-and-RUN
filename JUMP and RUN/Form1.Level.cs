@@ -15,6 +15,9 @@ namespace JUMP_and_RUN
             AutoRunner=AppSettings.AutoRun;
             _bestRuns=HighscoreStore.LoadTopForMode(BestRunsKeep,AutoRunner?RunMode.Hardcore:RunMode.Normal);
             _runRecorded=false;_runResultPending=false;
+            _lastSummary = null; _runRecordTask = null;
+            _mainPathCoins = _bonusPathCoins = _bonusCompletionCoins = _eventCoins = _missionCoins = 0;
+            _newRunMilestones.Clear();
             _platforms.Clear();
             _fallingPlatforms.Clear();
             _movingPlatforms.Clear();
@@ -832,6 +835,7 @@ namespace JUMP_and_RUN
             if (AchievementStore.Unlock(id))
             {
                 _achievementCache.Add(id);
+                _newRunMilestones.Add(id);
                 PushAchievementPopup("Achievement freigeschaltet", AchievementStore.TitleOf(id));
             }
         }
@@ -850,19 +854,13 @@ namespace JUMP_and_RUN
 
         private void CaptureRunSummary()
         {
+            if (_lastSummary != null) return;
             UpdateRunProgress();
-            _lastSummary = new RunSummary
-            {
-                Meters = CurrentRunMeters(),
-                Score = score,
-                Coins = coinsCollected,
-                Deaths = deaths,
-                DeathPenaltyTotal = _deathPenaltyApplied,
-                BestCombo = _bestCoinCombo,
-                Checkpoints = checkpointsReached,
-                EventsSurvived = _eventsSurvivedThisRun,
-                MissionsCompleted = _runMissionsCompletedThisRun
-            };
+            _lastSummary = new RunSummary(AppSettings.PlayerName, AutoRunner ? RunMode.Hardcore : RunMode.Normal,
+                CurrentRunMeters(), score, new RunCoinBreakdown(_mainPathCoins, _bonusPathCoins, _bonusCompletionCoins, _eventCoins, _missionCoins),
+                deaths, _deathPenaltyApplied, _bestCoinCombo, checkpointsReached, _eventsSurvivedThisRun,
+                _runMissions.Count, _runMissions.Where(m => m.Completed).Select(m => MissionTitle(m.Kind)),
+                _newRunMilestones, _bgTheme, _skinColor.ToArgb(), _bonusRoutesFinished);
 
         }
     }

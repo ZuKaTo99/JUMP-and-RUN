@@ -356,6 +356,7 @@ namespace JUMP_and_RUN
                 if (b.Coins > 0)
                 {
                     coinsCollected += b.Coins;
+                    _bonusCompletionCoins += b.Coins;
                     _coinsPickedUpThisRun += b.Coins;
                     AppSettings.AddCoins(b.Coins);
                     PlayerStatsStore.AddCoins(AppSettings.PlayerName, b.Coins);
@@ -392,6 +393,7 @@ namespace JUMP_and_RUN
                     GameAudio.Play(GameSound.Coin);
                     _checkpointSnapshot?.Coins.RemoveAll(savedCoin => savedCoin.Id == coin.Id);
                     coinsCollected++;
+                    if (coin.Bonus) _bonusPathCoins++; else _mainPathCoins++;
                     _coinsPickedUpThisRun++;
                     AppSettings.AddCoins(1);
 

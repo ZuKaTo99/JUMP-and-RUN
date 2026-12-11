@@ -33,6 +33,7 @@ namespace JUMP_and_RUN
                 if(focus is CheckBox check)check.Checked=!check.Checked;
                 else if(focus is Button button)button.PerformClick();
                 else if(focus is MilestoneBoard)return;
+                else if(form is RunResultsForm.DetailsForm && focus is ListView)return;
                 else form.AcceptButton?.PerformClick();
                 return;
             }

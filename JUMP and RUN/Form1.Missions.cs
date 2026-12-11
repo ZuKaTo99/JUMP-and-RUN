@@ -96,6 +96,7 @@ namespace JUMP_and_RUN
 
             _bonusScore += mission.RewardScore;
             coinsCollected += mission.RewardCoins;
+            _missionCoins += mission.RewardCoins;
 
             if (mission.RewardCoins > 0)
             {

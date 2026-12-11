@@ -15,7 +15,27 @@ namespace JUMP_and_RUN
 
         private string _lastAppliedPlayer = "";
 
-        public LauncherForm() { BuildMainMenu(); }
+        private bool _waitingForRunWrites, _finishedRunWrites;
+        public LauncherForm()
+        {
+            BuildMainMenu();
+            FormClosing += FinishRunWritesBeforeClosing;
+        }
+
+        private async void FinishRunWritesBeforeClosing(object sender, FormClosingEventArgs e)
+        {
+            var pending = HighscoreStore.FlushPendingRunsAsync();
+            if (_finishedRunWrites || pending.IsCompleted) return;
+            e.Cancel = true;
+            if (_waitingForRunWrites) return;
+            _waitingForRunWrites = true; Enabled = false;
+            try { await pending; }
+            finally
+            {
+                _finishedRunWrites = true;
+                if (!IsDisposed) { Enabled = true; Close(); }
+            }
+        }
 
         private void ReloadKnownPlayers(bool keepText)
         {

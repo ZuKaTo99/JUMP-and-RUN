@@ -196,19 +196,17 @@ namespace JUMP_and_RUN
         private void RecordRunIfMeaningful()
         {
             if(_runRecorded)return;
-            UpdateRunProgress();
-            float meters = CurrentRunMeters();
+            CaptureRunSummary();
+            float meters = _lastSummary.Meters;
             if (meters < 1.0f) return;
             _runRecorded=true;
 
-            string name = string.IsNullOrWhiteSpace(AppSettings.PlayerName) ? "Spieler" : AppSettings.PlayerName;
+            string name = _lastSummary.PlayerName;
 
-            HighscoreStore.AddRun(name, score, meters, coinsCollected, deaths,AutoRunner?RunMode.Hardcore:RunMode.Normal);
+            _runRecordTask = HighscoreStore.RecordRunAsync(_lastSummary);
 
 
             PlayerStatsStore.AddMeters(name, meters);
-            var loaded = HighscoreStore.LoadTopForMode(BestRunsKeep,AutoRunner?RunMode.Hardcore:RunMode.Normal);
-            if (loaded != null && loaded.Count > 0) _bestRuns = loaded;
         }
 
         private void RebaseIfNeeded()

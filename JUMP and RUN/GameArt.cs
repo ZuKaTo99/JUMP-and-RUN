@@ -69,6 +69,20 @@ namespace JUMP_and_RUN
             graphics.InterpolationMode = interpolation;
         }
 
+        internal static Rectangle DrawRunnerPortrait(Graphics graphics, Rectangle area, int frame, ImageAttributes tint)
+        {
+            Prepare();
+            Rectangle source=Frames[frame];
+            float scale=Math.Min(area.Width/(float)source.Width,area.Height/(float)source.Height);
+            int width=(int)Math.Round(source.Width*scale),height=(int)Math.Round(source.Height*scale);
+            var destination=new Rectangle(area.X+(area.Width-width)/2,area.Bottom-height,width,height);
+            var interpolation=graphics.InterpolationMode;
+            graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            graphics.DrawImage(_runner,destination,source.X,source.Y,source.Width,source.Height,GraphicsUnit.Pixel,tint);
+            graphics.InterpolationMode=interpolation;
+            return destination;
+        }
+
         internal static void Prepare()
         {
             WorldArt.Prepare();
