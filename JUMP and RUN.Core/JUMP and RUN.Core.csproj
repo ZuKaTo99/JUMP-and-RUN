@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>JUMP and RUN.Core</AssemblyName>
+    <RootNamespace>JUMP_and_RUN</RootNamespace>
+    <DefineConstants>$(DefineConstants);MOBILE</DefineConstants>
+    <Nullable>disable</Nullable>
+    <Version>5.6.9</Version>
+    <AssemblyVersion>5.6.9.0</AssemblyVersion>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../JUMP and RUN/Form1.State.cs" Link="World/State.cs" />
+    <Compile Include="../JUMP and RUN/Form1.Update.cs" Link="World/Update.cs" />
+    <Compile Include="../JUMP and RUN/Form1.Level.cs" Link="World/Level.cs" />
+    <Compile Include="../JUMP and RUN/Form1.Loop.cs" Link="World/Loop.cs" />
+    <Compile Include="../JUMP and RUN/Form1.Spawn.cs" Link="World/Spawn.cs" />
+    <Compile Include="../JUMP and RUN/Form1.PlatformSafety.cs" Link="World/PlatformSafety.cs" />
+    <Compile Include="../JUMP and RUN/Form1.CoinRoutes.cs" Link="World/CoinRoutes.cs" />
+    <Compile Include="../JUMP and RUN/Form1.Encounters.cs" Link="World/Encounters.cs" />
+    <Compile Include="../JUMP and RUN/Form1.Events.cs" Link="World/Events.cs" />
+    <Compile Include="../JUMP and RUN/Form1.Missions.cs" Link="World/Missions.cs" />
+    <Compile Include="../JUMP and RUN/Form1.Cosmetics.cs" Link="World/Cosmetics.cs" />
+    <Compile Include="../JUMP and RUN/AppSettings.cs" Link="Progress/AppSettings.cs" />
+    <Compile Include="../JUMP and RUN/PlayerProfiles.cs" Link="Progress/PlayerProfiles.cs" />
+    <Compile Include="../JUMP and RUN/PlayerStatsStore.cs" Link="Progress/PlayerStatsStore.cs" />
+    <Compile Include="../JUMP and RUN/Achievements.cs" Link="Progress/Achievements.cs" />
+    <Compile Include="../JUMP and RUN/HighscoreStore.cs" Link="Progress/HighscoreStore.cs" />
+    <Compile Include="../JUMP and RUN/BackgroundFileWriter.cs" Link="Progress/BackgroundFileWriter.cs" />
+    <Compile Include="../JUMP and RUN/GameStorage.cs" Link="Progress/GameStorage.cs" />
+    <Compile Include="../JUMP and RUN/ShopCatalog.cs" Link="Progress/ShopCatalog.cs" />
+    <Compile Include="../JUMP and RUN/RunSummary.cs" Link="Progress/RunSummary.cs" />
+    <Compile Include="../JUMP and RUN/RunRecordResult.cs" Link="Progress/RunRecordResult.cs" />
+    <Compile Include="../JUMP and RUN/AppBuildInfo.cs" Link="AppBuildInfo.cs" />
+    <Compile Include="../JUMP and RUN/GameAudio.cs" Link="Audio/GameAudio.cs" />
+  </ItemGroup>
+</Project>

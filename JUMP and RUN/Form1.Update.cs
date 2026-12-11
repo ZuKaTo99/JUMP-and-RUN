@@ -1,10 +1,14 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
+#if !MOBILE
 using System.Windows.Forms;
+#endif
+#if !MOBILE
 using System.Drawing.Drawing2D;
+#endif
 
 namespace JUMP_and_RUN
 {

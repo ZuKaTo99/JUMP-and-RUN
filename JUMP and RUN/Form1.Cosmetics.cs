@@ -1,8 +1,12 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
+#if !MOBILE
 using System.Drawing.Drawing2D;
+#endif
+#if !MOBILE
 using System.Drawing.Imaging;
+#endif
 
 namespace JUMP_and_RUN
 {
@@ -32,11 +36,13 @@ namespace JUMP_and_RUN
 
         private readonly List<TrailPoint> _trail = new List<TrailPoint>(80);
 
+#if !MOBILE
         private SolidBrush _playerBrush;
         private Pen _playerOuterPen;
         private Pen _playerInnerPen;
         private Pen _trailPen;
         private ImageAttributes _runnerTint;
+#endif
         private bool _runnerFacesLeft;
         private float _landingPoseTimer,_landingPoseStrength,_takeoffPoseTimer;
 
@@ -54,9 +60,11 @@ namespace JUMP_and_RUN
             SpawnBurst(playerX+playerW*0.5f,playerY+playerH,8,25f,85f,Color.FromArgb(180,170,215,235));
         }
 
+#if !MOBILE
         private SolidBrush _auraFillBrush;
         private Pen _auraRingPen;
 
+#endif
         private void ApplyCosmeticsFromSettings()
         {
             var skin = ShopCatalog.Get(AppSettings.EquippedSkinId) ?? ShopCatalog.Get("skin_default");
@@ -71,7 +79,9 @@ namespace JUMP_and_RUN
             var aura = ShopCatalog.Get(AppSettings.EquippedAuraId) ?? ShopCatalog.Get("aura_none");
             _auraColor = aura != null ? aura.Primary : Color.Transparent;
 
+#if !MOBILE
             RebuildCosmeticResources();
+#endif
             _trail.Clear();
         }
 
@@ -90,6 +100,7 @@ namespace JUMP_and_RUN
             return TrailKind.None;
         }
 
+#if !MOBILE
         private void RebuildCosmeticResources()
         {
             GameArt.Prepare();
@@ -126,6 +137,7 @@ namespace JUMP_and_RUN
             }
         }
 
+#endif
         private void UpdateTrail(float dt)
         {
             if (_trailKind == TrailKind.None) return;
@@ -162,6 +174,7 @@ namespace JUMP_and_RUN
             }
         }
 
+#if !MOBILE
         private void DrawTrail(Graphics g)
         {
             if (_trailKind == TrailKind.None) return;
@@ -236,6 +249,7 @@ namespace JUMP_and_RUN
             GameArt.DrawRunnerPose(g,new RectangleF(sx,sy,playerW,playerH),frame,_runnerFacesLeft,_runnerTint,_tri3,scaleX,scaleY,lean);
         }
 
+#endif
         private static Color LerpColor(Color a, Color b, float t)
         {
             t = Math.Max(0f, Math.Min(1f, t));

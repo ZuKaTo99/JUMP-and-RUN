@@ -1,8 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
+#if !MOBILE
 using System.Drawing.Drawing2D;
+#endif
+#if !MOBILE
 using System.Windows.Forms;
+#endif
 
 namespace JUMP_and_RUN
 {
@@ -175,6 +179,7 @@ namespace JUMP_and_RUN
             return "Mission";
         }
 
+#if !MOBILE
         private void DrawMissionStatusWidget(Graphics g)
         {
             if (_runMissions.Count == 0)
@@ -258,5 +263,6 @@ namespace JUMP_and_RUN
                 g.DrawString(value, _dashUiCdFont, markerBrush, x + w - valueSize.Width, y);
             }
         }
+#endif
     }
 }

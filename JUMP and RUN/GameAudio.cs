@@ -1,7 +1,9 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
+#if !MOBILE
 using System.Media;
+#endif
 using System.Threading;
 
 namespace JUMP_and_RUN
@@ -10,6 +12,17 @@ namespace JUMP_and_RUN
 
     internal static class GameAudio
     {
+#if MOBILE
+        internal static Action<GameSound> MobilePlayback;
+        internal static bool SuppressPlayback { get; set; }
+        internal static void Prepare(int? volumeOverride = null) { }
+        internal static void Play(GameSound sound, int? volumeOverride = null)
+        {
+            if(!SuppressPlayback && (volumeOverride ?? AppSettings.Volume)>0)MobilePlayback?.Invoke(sound);
+        }
+        internal static byte[] Wave(GameSound sound) => CreateWave(sound,100);
+        internal static void Dispose() { MobilePlayback=null; }
+#else
         private sealed class Clip : IDisposable
         {
             private readonly MemoryStream _stream;
@@ -119,6 +132,7 @@ namespace JUMP_and_RUN
             }
         }
 
+#endif
         private static byte[] CreateWave(GameSound sound, int volume)
         {
             double start = 440, end = 660, duration = 0.12;
@@ -170,11 +184,13 @@ namespace JUMP_and_RUN
             }
         }
 
+#if !MOBILE
         internal static void Dispose()
         {
             foreach (var clip in Clips.Values) clip.Retire();
             Clips.Clear();
             _cachedVolume = -1;
         }
+#endif
     }
 }

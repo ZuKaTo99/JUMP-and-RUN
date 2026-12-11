@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-android</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('osx')) Or '$(BuildIos)' == 'true'">net10.0-android;net10.0-ios</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>JumpRun.Mobile</RootNamespace>
+    <AssemblyName>JUMP and RUN.Mobile</AssemblyName>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <ApplicationTitle>JUMP and RUN</ApplicationTitle>
+    <ApplicationId>com.jumpandrun.runner</ApplicationId>
+    <ApplicationDisplayVersion>5.6.9</ApplicationDisplayVersion>
+    <ApplicationVersion>50609</ApplicationVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">26.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+    <AndroidSdkDirectory Condition="Exists('C:/Program Files (x86)/Android/android-sdk')">C:/Program Files (x86)/Android/android-sdk</AndroidSdkDirectory>
+    <JavaSdkDirectory Condition="Exists('C:/Program Files/Android/openjdk/jdk-21.0.8')">C:/Program Files/Android/openjdk/jdk-21.0.8</JavaSdkDirectory>
+    <AndroidPackageFormats>apk;aab</AndroidPackageFormats>
+    <AndroidUseAapt2>true</AndroidUseAapt2>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\JUMP and RUN.Core\JUMP and RUN.Core.csproj" />
+    <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.70" />
+    <MauiAsset Include="../JUMP and RUN/Assets/*.png" LogicalName="%(Filename)%(Extension)" />
+    <MauiIcon Include="Resources/AppIcon/appicon.svg" Color="#080C16" />
+    <MauiSplashScreen Include="Resources/AppIcon/appicon.svg" Color="#080C16" BaseSize="128,128" />
+  </ItemGroup>
+</Project>

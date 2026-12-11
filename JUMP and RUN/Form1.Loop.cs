@@ -1,10 +1,14 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
+#if !MOBILE
 using System.Windows.Forms;
+#endif
+#if !MOBILE
 using System.Drawing.Drawing2D;
+#endif
 using System.Runtime.InteropServices;
 
 namespace JUMP_and_RUN
@@ -12,14 +16,19 @@ namespace JUMP_and_RUN
     public partial class Form1 : Form
     {
         private bool _gameStarted;
+#if !MOBILE
         private bool _gameHasFocus;
         private bool _pauseMenuOpen;
         private bool _focusPausePending, _focusPauseQueued;
         private bool _timerResolutionActive;
+#endif
         private bool _hasRenderSample;
+#if !MOBILE
         private Size _renderWarmSize;
+#endif
         private float _previousPlayerX, _previousPlayerY, _previousCameraX;
 
+#if !MOBILE
         [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint period);
         [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint period);
 
@@ -30,7 +39,9 @@ namespace JUMP_and_RUN
             _timerResolutionActive = false;
         }
 
+#endif
         private void ResetRenderInterpolation() => _hasRenderSample = false;
+#if !MOBILE
         private void HandleGameDeactivation()
         {
             _gameHasFocus=false;
@@ -54,11 +65,13 @@ namespace JUMP_and_RUN
                 if(_runResultPending)PresentRunResult();else ShowPauseMenu();
             }));
         }
+#endif
         private float RenderFraction => _hasRenderSample ? Clamp(_accum / FixedDt, 0f, 1f) : 1f;
         private float RenderPlayerX => _hasRenderSample ? Lerp(_previousPlayerX, playerX, RenderFraction) : playerX;
         private float RenderPlayerY => _hasRenderSample ? Lerp(_previousPlayerY, playerY, RenderFraction) : playerY;
         private float RenderCameraX => _hasRenderSample ? Lerp(_previousCameraX, cameraX, RenderFraction) : cameraX;
 
+#if !MOBILE
         private void PauseGameLoop()
         {
             _timer.Stop();
@@ -114,6 +127,7 @@ namespace JUMP_and_RUN
             Invalidate();
         }
 
+#endif
         private void AdvanceGameFrame(float dt)
         {
             if(_runResultPending || _runResultOpen)return;

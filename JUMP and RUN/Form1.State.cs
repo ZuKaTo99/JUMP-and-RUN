@@ -3,14 +3,20 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
+#if !MOBILE
 using System.Windows.Forms;
+#endif
+#if !MOBILE
 using System.Drawing.Drawing2D;
+#endif
 
 namespace JUMP_and_RUN
 {
     public partial class Form1 : Form
     {
+#if !MOBILE
         private readonly FrameTimer _timer;
+#endif
         private readonly Stopwatch _sw = new Stopwatch();
         private float _accum = 0f;
 
@@ -47,6 +53,7 @@ namespace JUMP_and_RUN
 
         // Hintergrund-Box (für satistik)
 
+#if !MOBILE
         private static GraphicsPath CreateRoundedRectPath(RectangleF rect, float radius)
         {
             float r = Math.Max(1f, radius);
@@ -69,10 +76,12 @@ namespace JUMP_and_RUN
         }
 
 
+#endif
         // Fixed-step Update: stabilere Physik
         private const float FixedDt = 1f / 180f;
         private const int MaxStepsPerTick = 30;
 
+#if !MOBILE
         private readonly Font _hudFont = new Font("Consolas", 12);
         private readonly Font _cpFont = new Font("Consolas", 10);
         private readonly Font _pickupFont = new Font("Consolas", 9, FontStyle.Bold);
@@ -162,6 +171,7 @@ namespace JUMP_and_RUN
         private readonly SolidBrush _fireballMidBrush = new SolidBrush(Color.FromArgb(200, 255, 120, 0));
         private readonly SolidBrush _fireballCoreBrush = new SolidBrush(Color.FromArgb(240, 255, 230, 120));
 
+#endif
         // Spieler (Kreis)
         private const float StartSpawnX = 80f;
         private float playerX = StartSpawnX;
@@ -860,8 +870,10 @@ namespace JUMP_and_RUN
         }
 
         // Fenster / Vollbild
+#if !MOBILE
         private bool _isFullscreen = false;
         private Rectangle _windowedBounds = Rectangle.Empty;
         private FormWindowState _windowedState = FormWindowState.Normal;
+#endif
     }
 }

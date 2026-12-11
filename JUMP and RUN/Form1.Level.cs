@@ -1,10 +1,14 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
+#if !MOBILE
 using System.Windows.Forms;
+#endif
+#if !MOBILE
 using System.Drawing.Drawing2D;
+#endif
 
 namespace JUMP_and_RUN
 {
@@ -166,7 +170,9 @@ namespace JUMP_and_RUN
             padTriggerCooldown = 0f;
 
             // Befehle bleiben bis KeyUp gedrückt, damit R beim Respawn nicht wiederholt auslöst.
+#if !MOBILE
             _heldKeys.RemoveWhere(key => !KeyboardBindings.IsKey(InputAction.Restart,key) && !KeyboardBindings.IsKey(InputAction.Fullscreen,key) && !KeyboardBindings.IsKey(InputAction.Pause,key));
+#endif
             jumpBufferTimer = 0f;
             coyoteTimer = 0f;
 
