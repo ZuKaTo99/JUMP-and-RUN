@@ -136,8 +136,8 @@ internal static partial class RegressionTests
             }
             Call(game,"PrepareBackgroundForRun");
             var seam=(Bitmap)Get(game,"_environmentSeam");
-            var seamPixels=(byte[])Get(game,"_environmentSeamPixels");
-            Expect(seam.Width<=144 && seamPixels.Length==seam.Width*seam.Height*4,"Transition buffer is not bounded to its narrow seam");
+            var seamPixels=(int[])Get(game,"_environmentSeamPixels");
+            Expect(seam.Width<=144 && seamPixels.Length*sizeof(int)==seam.Width*seam.Height*4,"Transition buffer is not bounded to its narrow seam");
             var layers=(Array)Get(game,"_environmentLayers");
             var cached=layers.Cast<object>().ToArray();
             Expect(cached.Length==8 && cached.All(layer=>layer!=null),"Environment cache is not prepared before running");

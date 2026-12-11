@@ -799,14 +799,9 @@ private void TrySpawnTopRouteAddOn(RectangleF basePlat, float groundTop, float d
 
     var entry = new RectangleF(basePlat.Right + Rand(24f, 42f), basePlat.Top - entryRise, 154f, 18f);
     if (!TryAddBonusEntry(basePlat, entry, out entry)) return;
-    int coinsBeforeRoute = _coins.Count;
-    SpawnJumpCoinRoute(basePlat, entry, true, 5);
-    SpawnStandingCoins(entry, 2);
+    int firstUpper = _topPlatforms.Count-1;
 
     bool coinRush = _rng.NextDouble() < 0.40 + diff * 0.18;
-    // Ein hoher Bildschirm braucht mehr Aufstiegsstufen, aber erzeugt dadurch
-    // keinen doppelten Geldvorrat. Das Budget verteilt sich über den ganzen Weg.
-    int coinBudget = coinRush ? 48 : 32;
     float railY = Math.Max(84f, Math.Min(groundTop - 180f, ClientSize.Height * 0.30f));
     RectangleF previous = entry;
     int completedSteps=0,challengeCount=0;
@@ -837,16 +832,12 @@ private void TrySpawnTopRouteAddOn(RectangleF basePlat, float groundTop, float d
             if (_hazards.Count == before) SpawnCeilingSpikes(platform, diff, kind, true, upperRoute: true);
             if(_hazards.Count>before)challengeCount++;
         }
-        int remaining = Math.Max(0, coinBudget - (_coins.Count - coinsBeforeRoute));
-        int allowance = Math.Min(6, (remaining + count - i - 1) / (count - i));
-        int beforeCoins = _coins.Count;
-        if (allowance > 1) SpawnJumpCoinRoute(previous, platform, false, allowance - 1);
-        if (_coins.Count - beforeCoins < allowance) SpawnLandingCoins(previous,platform,1);
         previous = platform;
         completedSteps++;
     }
     // Ein abgebrochener Aufbau darf keinen Jackpot direkt hinter dem Einstieg haben.
     if (completedSteps>=Math.Max(4,climbSteps+3) && challengeCount>=2) TrySpawnTopRouteBonus(previous, diff, coinRush);
+    PopulateBonusCoins(basePlat,firstUpper,coinRush);
     _nextTopRouteAtMeters = metersAt + Rand(140f, 210f);
 }
 

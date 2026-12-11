@@ -17,7 +17,8 @@ namespace JUMP_and_RUN
         private readonly EnvironmentLayer[] _environmentLayers = new EnvironmentLayer[ThemeCount];
         private Size _environmentSize;
         private Bitmap _environmentSeam;
-        private byte[] _environmentSeamPixels, _environmentSeamLookup;
+        private int[] _environmentSeamPixels;
+        private byte[] _environmentSeamLookup;
 
         private sealed class EnvironmentLayer : IDisposable
         {
@@ -248,11 +249,10 @@ namespace JUMP_and_RUN
             {
                 _environmentSeam?.Dispose();
                 _environmentSeam=new Bitmap(width,Math.Max(1,ClientSize.Height),System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-                _environmentSeamPixels=new byte[width*Math.Max(1,ClientSize.Height)*4];
-                _environmentSeamLookup=new byte[width*256];
+                _environmentSeamPixels=new int[width*Math.Max(1,ClientSize.Height)];
+                _environmentSeamLookup=new byte[width];
                 for(int x=0;x<width;x++)
-                for(int value=0;value<256;value++)
-                    _environmentSeamLookup[x*256+value]=(byte)(value*(x+0.5f)/width);
+                    _environmentSeamLookup[x]=(byte)((x+0.5f)*256f/width);
             }
         }
 
@@ -318,23 +318,23 @@ namespace JUMP_and_RUN
 
         private void BlendEnvironmentSeam()
         {
-            // Ein schmaler vorbereiteter Puffer statt acht GDI-Zeichnungen mit
-            // Farbmatrix. Premultipliziertes Alpha bleibt für alle vier Kanäle korrekt.
+            // Je zwei Farbkanäle gemeinsam skalieren. Das vermeidet vier einzelne
+            // Bytezugriffe pro Pixel, auch im unoptimierten Debug-/F5-Build.
             int width=_environmentSeam.Width, height=_environmentSeam.Height;
-            byte[] pixels=_environmentSeamPixels, lookupTable=_environmentSeamLookup;
+            int[] pixels=_environmentSeamPixels;byte[] opacity=_environmentSeamLookup;
             var data=_environmentSeam.LockBits(new Rectangle(0,0,width,height),
                 System.Drawing.Imaging.ImageLockMode.ReadWrite,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
             try
             {
                 System.Runtime.InteropServices.Marshal.Copy(data.Scan0,pixels,0,pixels.Length);
+                int pixel=0;
                 for(int y=0;y<height;y++)
                 for(int x=0;x<width;x++)
                 {
-                    int pixel=y*data.Stride+x*4, lookup=x*256;
-                    pixels[pixel]=lookupTable[lookup+pixels[pixel]];
-                    pixels[pixel+1]=lookupTable[lookup+pixels[pixel+1]];
-                    pixels[pixel+2]=lookupTable[lookup+pixels[pixel+2]];
-                    pixels[pixel+3]=lookupTable[lookup+pixels[pixel+3]];
+                    uint value=unchecked((uint)pixels[pixel]),amount=opacity[x];
+                    uint rb=(((value & 0x00ff00ff)*amount)>>8) & 0x00ff00ff;
+                    uint ag=(((value>>8) & 0x00ff00ff)*amount) & 0xff00ff00;
+                    pixels[pixel++]=unchecked((int)(rb|ag));
                 }
                 System.Runtime.InteropServices.Marshal.Copy(pixels,0,data.Scan0,pixels.Length);
             }

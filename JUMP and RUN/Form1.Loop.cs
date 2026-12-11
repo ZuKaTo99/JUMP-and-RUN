@@ -17,6 +17,7 @@ namespace JUMP_and_RUN
         private bool _focusPausePending, _focusPauseQueued;
         private bool _timerResolutionActive;
         private bool _hasRenderSample;
+        private Size _renderWarmSize;
         private float _previousPlayerX, _previousPlayerY, _previousCameraX;
 
         [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint period);
@@ -78,12 +79,24 @@ namespace JUMP_and_RUN
             GameWarmup.Prepare();
             GameAudio.Prepare();
             PrepareBackgroundForRun();
+            PrepareRenderPath();
             if (!_timerResolutionActive) _timerResolutionActive = timeBeginPeriod(1) == 0;
             _accum = 0f;
             ResetRenderInterpolation();
             SyncGamepad();
             _sw.Restart();
             _timer.Start();
+        }
+
+        private void PrepareRenderPath()
+        {
+            if(_renderWarmSize==ClientSize || ClientSize.Width<=0 || ClientSize.Height<=0)return;
+            // Auch native GDI-/Schriftpfade einmal vor der laufenden Spieluhr
+            // benutzen. Dabei keine Physik, Eingaben oder Belohnungen auslösen.
+            using(var frame=new Bitmap(ClientSize.Width,ClientSize.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            using(var graphics=Graphics.FromImage(frame))
+                Form1_Paint(this,new PaintEventArgs(graphics,ClientRectangle));
+            _renderWarmSize=ClientSize;
         }
 
         private void Timer_Tick(object sender, EventArgs e)

@@ -32,6 +32,7 @@ namespace JUMP_and_RUN
                 Control focus=Focused(form);
                 if(focus is CheckBox check)check.Checked=!check.Checked;
                 else if(focus is Button button)button.PerformClick();
+                else if(focus is MilestoneBoard)return;
                 else form.AcceptButton?.PerformClick();
                 return;
             }
@@ -45,6 +46,7 @@ namespace JUMP_and_RUN
                 slider.Value=Math.Max(slider.Minimum,Math.Min(slider.Maximum,slider.Value+Math.Sign(direction)*slider.SmallChange));
             else if(current is ComboBox combo && Math.Abs(direction)==1 && combo.Items.Count>0)
                 combo.SelectedIndex=Math.Max(0,Math.Min(combo.Items.Count-1,combo.SelectedIndex+direction));
+            else if(current is MilestoneBoard milestones)milestones.MoveSelection(direction);
             else if(current is ListView list && Math.Abs(direction)==1 && list.Items.Count>0)
             {
                 int index=list.SelectedIndices.Count==0?0:Math.Max(0,Math.Min(list.Items.Count-1,list.SelectedIndices[0]+direction));

@@ -43,7 +43,7 @@ internal static partial class RegressionTests
         var ahead=threats.Where(r=>r.Right>player.Left+3 && r.Left<player.Left+lead).OrderBy(r=>r.Left).ToList();
         return ahead.Count==0 ? (RectangleF?)null : ahead[0];
     }
-    static string PlaythroughFrame(Form1 game, ref float cutAt, ref float targetTop, int variant)
+    static string PlaythroughFrame(Form1 game, ref float cutAt, ref float targetTop, int variant,bool advance=true)
     {
         string action = "";
         Press(game,Keys.D);
@@ -130,7 +130,7 @@ internal static partial class RegressionTests
                 Release(game,Keys.Space); Press(game,Keys.Space); cutAt=next.Rect.Left-28; targetTop=next.Rect.Top;
             }
         }
-        Call(game,"UpdateGame",1f/180f);
+        if(advance)Call(game,"UpdateGame",1f/180f);
         return action.Replace(',',';');
     }
     static void RenderPlaythrough(Form1 game,string file)

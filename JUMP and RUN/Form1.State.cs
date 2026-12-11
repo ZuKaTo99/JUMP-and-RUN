@@ -327,11 +327,13 @@ namespace JUMP_and_RUN
         {
             public readonly int Id;
             public RectangleF Rect;
+            public bool Bonus;
 
             public CoinPickup(int id, RectangleF rect)
             {
                 Id = id;
                 Rect = rect;
+                Bonus = false;
             }
         }
 

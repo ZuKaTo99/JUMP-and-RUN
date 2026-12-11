@@ -34,7 +34,7 @@ internal static partial class RegressionTests
         Expect(count(3,"MixedCrossing")+count(3,"MovingCrossing")>count(0,"MixedCrossing")+count(0,"MovingCrossing"),"Mine does not emphasize moving crossings");
         Expect(count(4,"PrecisionSteps")>count(0,"PrecisionSteps"),"Cooling station lacks precision passages");
         File.WriteAllLines(Path.Combine(output,"biome-encounters.csv"),report);
-        TestLandingCoins();TestTruncatedBonus();TestLandingPose(output);
+        TestLandingCoins();TestTruncatedBonus();TestLandingPose(output);TestBonusCoinBalance(output);TestBonusMagnet();TestRenderWarmup();TestSeamOpacity();
         Console.WriteLine("PASS: eight environment encounter profiles, safe transitions, checkpoint director state, actual landing-coin collection, no truncated-route jackpot and landing animation");
     }
     static void TestLandingCoins()
@@ -53,6 +53,84 @@ internal static partial class RegressionTests
             Expect((int)Get(game,"coinsCollected")==3 && (int)Get(game,"deaths")==0,"Landing coins do not follow a real held jump and landing");
         }
         AppSettings.AutoRun=false;
+    }
+    static void TestBonusCoinBalance(string output)
+    {
+        var rows=new List<string>{"width,height,biome,seed,bonus_coins,main_coins,length_m"};int routes=0;
+        foreach(Size size in new[]{new Size(900,500),new Size(1920,1080)})
+        foreach(int biome in new[]{0,3,4,7})
+        for(int seed=0;seed<12;seed++)
+        using(var game=Seeded(seed))
+        {
+            game.ClientSize=size;AppSettings.AutoRun=false;Call(game,"CreateLevel");foreach(string list in WorldLists)List(game,list).Clear();Call(game,"RebuildIcePlatformSet");
+            float ground=size.Height-40;var basis=new RectangleF(1000+biome*15000f,ground-100,500,20);
+            List(game,"_platforms").Add(new RectangleF(-100000,ground,300000,40));List(game,"_platforms").Add(basis);
+            Set(game,"runStartX",0f);Set(game,"_lastPlatform",basis);Set(game,"_difficultyTier",biome);Set(game,"_nextTopRouteAtMeters",0f);
+            Call(game,"TrySpawnTopRouteAddOn",basis,ground,0.55f,EnumValue("SectionKind","Normal"));
+            var upper=List(game,"_topPlatforms").Cast<RectangleF>().ToArray();if(upper.Length<6)continue;
+            float end=upper.Last().Right;Set(game,"_nextTopRouteAtMeters",float.MaxValue);Call(game,"SpawnPlatformsUntil",end+300);
+            var coins=List(game,"_coins").Cast<object>().Where(c=>{var r=(RectangleF)Get(c,"Rect");return r.Left>=basis.Left && r.Right<=end;}).ToArray();
+            int bonus=coins.Count(c=>(bool)Get(c,"Bonus")),main=coins.Length-bonus;
+            rows.Add(size.Width+","+size.Height+","+biome+","+seed+","+bonus+","+main+","+Milliseconds((end-basis.Left)/50));
+            Expect(bonus>main,"Bonus path has fewer physical coins than its parallel main route: biome="+biome+" width="+size.Width+" seed="+seed+" bonus="+bonus+" main="+main);
+            routes++;
+        }
+        Expect(routes>=50,"Bonus coin balance did not cover enough generated routes");File.WriteAllLines(Path.Combine(output,"bonus-coin-balance.csv"),rows);
+        Console.WriteLine("PASS: "+routes+" generated bonus paths have more physical coins than the parallel main route at window/full-HD sizes across four environments");
+    }
+    static void TestBonusMagnet()
+    {
+        using(var game=Seeded(953))
+        {
+            FlatPacingScene(game);var upper=new RectangleF(250,220,400,18);List(game,"_topPlatforms").Add(upper);
+            Call(game,"SpawnCoin",330f,189f,18f);object coin=List(game,"_coins")[0];Set(coin,"Bonus",true);List(game,"_coins")[0]=coin;
+            Set(game,"playerX",320f);Set(game,"_magnetTimer",5f);Release(game,Keys.D);Set(game,"velX",0f);
+            var before=(RectangleF)Get(List(game,"_coins")[0],"Rect");
+            Call(game,"UpdateGame",1f/180f);Expect(List(game,"_coins").Count==1 && (RectangleF)Get(List(game,"_coins")[0],"Rect")==before,"Main-route magnet steals bonus coins");
+            Set(game,"playerX",260f);Set(game,"playerY",upper.Top-44);Set(game,"onGround",true);Call(game,"UpdateGame",1f/180f);
+            Expect(List(game,"_coins").Count==1 && (RectangleF)Get(List(game,"_coins")[0],"Rect")!=before,"Magnet does not work on its bonus lane");
+            Set(game,"_activeCheckpointId",1);Call(game,"CaptureCheckpointSnapshot");
+            Call(game,"RestoreCheckpointSnapshot");Expect((bool)Get(List(game,"_coins")[0],"Bonus"),"Checkpoint loses bonus coin ownership");
+        }
+    }
+    static void TestRenderWarmup()
+    {
+        using(var game=Seeded(954))
+        {
+            FlatPacingScene(game);string world=Geometry(game);float x=(float)Get(game,"playerX"),time=(float)Get(game,"_bgTime");int bank=AppSettings.TotalCoins;
+            Call(game,"PrepareRenderPath");Call(game,"PrepareRenderPath");
+            Expect(world==Geometry(game) && x==(float)Get(game,"playerX") && time==(float)Get(game,"_bgTime") && bank==AppSettings.TotalCoins,"Graphics warmup advances gameplay or rewards");
+            Expect((Size)Get(game,"_renderWarmSize")==game.ClientSize,"Graphics warmup does not remember its viewport");
+            using(var frame=new Bitmap(900,500))using(var g=Graphics.FromImage(frame))
+            {
+                g.Clear(Color.Magenta);Call(game,"OnPaintBackground",new PaintEventArgs(g,game.ClientRectangle));Call(game,"Form1_Paint",game,new PaintEventArgs(g,game.ClientRectangle));
+                for(int yy=0;yy<500;yy+=19)for(int xx=0;xx<900;xx+=23)Expect(frame.GetPixel(xx,yy).A==255 && frame.GetPixel(xx,yy).ToArgb()!=Color.Magenta.ToArgb(),"Removing redundant background clear leaves a paint hole");
+            }
+        }
+        Console.WriteLine("PASS: render warmup preserves physics/progression and the whole frame paints without redundant clearing");
+    }
+    static void TestSeamOpacity()
+    {
+        foreach(Size size in new[]{new Size(900,500),new Size(1920,1080)})
+        using(var game=Seeded(955))
+        {
+            game.ClientSize=size;Call(game,"EnsureEnvironmentSeam");var seam=(Bitmap)Get(game,"_environmentSeam");
+            var source=new int[seam.Width*seam.Height];
+            for(int i=0;i<source.Length;i++)
+            {int a=i*17%256,r=i*31%(a+1),g=i*47%(a+1),b=i*61%(a+1);source[i]=unchecked((int)((uint)a<<24|(uint)r<<16|(uint)g<<8|(uint)b));}
+            var rect=new Rectangle(0,0,seam.Width,seam.Height);
+            var bits=seam.LockBits(rect,System.Drawing.Imaging.ImageLockMode.WriteOnly,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            try{System.Runtime.InteropServices.Marshal.Copy(source,0,bits.Scan0,source.Length);}finally{seam.UnlockBits(bits);}
+            Call(game,"BlendEnvironmentSeam");var result=(int[])Get(game,"_environmentSeamPixels");bool valid=true;
+            for(int i=0;i<source.Length;i++)for(int shift=0;shift<32;shift+=8)
+            {
+                int expected=(int)((unchecked((uint)source[i])>>shift & 255)*((i%seam.Width+0.5)/seam.Width));
+                int actual=(int)(unchecked((uint)result[i])>>shift & 255);
+                if(actual>expected || expected-actual>1)valid=false;
+            }
+            Expect(valid,"Packed transition blending differs from the original gradient by more than one color level");
+        }
+        Console.WriteLine("PASS: packed transition opacity matches the original gradient within one color level in both viewport sizes");
     }
     static void TestTruncatedBonus()
     {

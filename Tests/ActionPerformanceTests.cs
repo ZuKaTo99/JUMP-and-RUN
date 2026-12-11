@@ -14,6 +14,7 @@ internal static partial class RegressionTests
 {
     static void TestFrameClockAndAchievementDispatch()
     {
+        TestAudioWorker();
         using(var game=Seeded(503))
         {
             Call(game,"CreateLevel"); string geometry=Geometry(game);
@@ -95,6 +96,33 @@ internal static partial class RegressionTests
         Console.WriteLine("PASS: UI-thread frame clock, bounded callback queue, pause/restart/dispose; blocked achievement I/O stays off gameplay, profiles and failed-write retries preserved");
     }
 
+    static void TestAudioWorker()
+    {
+        Type audio=GameType("GameAudio"),kind=GameType("GameSound");int ui=Thread.CurrentThread.ManagedThreadId,worker=ui;
+        using(var entered=new ManualResetEvent(false))using(var release=new ManualResetEvent(false))
+        {
+            // Ein typisierter Callback entsteht ohne Abhängigkeit von internen Spieltypen.
+            Action<object> blocked=_=>{worker=Thread.CurrentThread.ManagedThreadId;entered.Set();release.WaitOne();};
+            var callback=typeof(RegressionTests).GetMethod("AudioPlaybackAdapter",Flags).MakeGenericMethod(kind).Invoke(null,new object[]{blocked});
+            SetStatic(audio,"PlaybackOverride",callback);SetStatic(audio,"SuppressPlayback",false);
+            try
+            {
+                Call(audio,"Prepare",new object[]{(int?)1});Call(audio,"Play",Enum.Parse(kind,"Jump"),(int?)1);
+                Expect(entered.WaitOne(2000),"Audio playback worker did not start");var watch=Stopwatch.StartNew();
+                Call(audio,"Play",Enum.Parse(kind,"Dash"),(int?)1);Call(audio,"Dispose");watch.Stop();
+                Expect(worker!=ui && watch.ElapsedMilliseconds<250,"Blocked audio driver stalls gameplay or volume/resource changes");
+                Expect(((System.Collections.IDictionary)Get(audio,"Clips")).Count==0,"Retired audio bank remains active");
+            }
+            finally
+            {
+                release.Set();Expect(SpinWait.SpinUntil(()=>!(bool)Get(audio,"_playbackRunning"),2000),"Audio worker does not drain after driver release");
+                SetStatic(audio,"PlaybackOverride",null);SetStatic(audio,"SuppressPlayback",true);Call(audio,"Dispose");
+            }
+        }
+        Console.WriteLine("PASS: native audio playback and clip retirement stay off the UI thread, including a deliberately blocked driver");
+    }
+    static Action<T> AudioPlaybackAdapter<T>(Action<object> action){return value=>action(value);}
+
     static string Milliseconds(double value) => value.ToString("0.0000",CultureInfo.InvariantCulture);
 
     static void BenchmarkActionFrames(string output)
@@ -138,7 +166,8 @@ internal static partial class RegressionTests
 
     static void ProbeSilentNativeAudio(string output)
     {
-        var rows=new List<string>{"attempt,sound,play_ms"};
+        var rows=new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var enqueue=new List<string>{"attempt,sound,enqueue_ms"};int ui=Thread.CurrentThread.ManagedThreadId,nativeCalls=0,wrongThread=0;
         Type audio=GameType("GameAudio"),kind=GameType("GameSound");
         var streams=new List<MemoryStream>(); var players=new List<SoundPlayer>();
         try
@@ -150,31 +179,46 @@ internal static partial class RegressionTests
                 var stream=new MemoryStream(wave,false); streams.Add(stream);
                 var player=new SoundPlayer(stream); players.Add(player); player.Load();
             }
+            Action<object> playback=value=>
+            {
+                string name=value.ToString();int attempt=Interlocked.Increment(ref nativeCalls)-1;
+                if(Thread.CurrentThread.ManagedThreadId==ui)Interlocked.Increment(ref wrongThread);
+                var watch=Stopwatch.StartNew();players[name=="Jump"?0:1].Play();watch.Stop();
+                rows.Enqueue(attempt+","+name+","+Milliseconds(watch.Elapsed.TotalMilliseconds));
+            };
+            var callback=typeof(RegressionTests).GetMethod("AudioPlaybackAdapter",Flags).MakeGenericMethod(kind).Invoke(null,new object[]{playback});
+            SetStatic(audio,"PlaybackOverride",callback);SetStatic(audio,"SuppressPlayback",false);Call(audio,"Prepare",new object[]{(int?)1});
             for(int attempt=0;attempt<8;attempt++)
             {
-                int index=attempt%2;
-                var watch=Stopwatch.StartNew(); players[index].Play(); watch.Stop();
-                rows.Add(attempt+","+(index==0?"Jump":"Dash")+","+Milliseconds(watch.Elapsed.TotalMilliseconds));
-                Console.WriteLine("NATIVE AUDIO: silent "+(index==0?"Jump":"Dash")+" Play() returned after "+Milliseconds(watch.Elapsed.TotalMilliseconds)+"ms");
+                string name=attempt%2==0?"Jump":"Dash";
+                var watch=Stopwatch.StartNew();Call(audio,"Play",Enum.Parse(kind,name),(int?)1);watch.Stop();
+                enqueue.Add(attempt+","+name+","+Milliseconds(watch.Elapsed.TotalMilliseconds));
                 Thread.Sleep(65);
             }
+            Expect(SpinWait.SpinUntil(()=>!(bool)Get(audio,"_playbackRunning"),3000),"Native audio queue did not drain");
+            Expect(nativeCalls==8 && wrongThread==0,"Native audio requests are dropped or executed on the UI thread");
+            Console.WriteLine("RECORDED: eight silent native audio plays through the actual playback queue, all off the UI thread; producer and driver times recorded separately");
         }
         finally
         {
+            SpinWait.SpinUntil(()=>!(bool)Get(audio,"_playbackRunning"),3000);
+            SetStatic(audio,"PlaybackOverride",null);SetStatic(audio,"SuppressPlayback",true);Call(audio,"Dispose");
             foreach(var player in players) {player.Stop();player.Dispose();}
             foreach(var stream in streams) stream.Dispose();
-            File.WriteAllLines(Path.Combine(output,"native-audio.csv"),rows);
+            File.WriteAllLines(Path.Combine(output,"native-audio.csv"),new[]{"attempt,sound,play_ms"}.Concat(rows));
+            File.WriteAllLines(Path.Combine(output,"audio-enqueue.csv"),enqueue);
         }
     }
 
-    static void ProbeVisibleFullscreen(string output,bool bonus=false)
+    static void ProbeVisibleFullscreen(string output,bool bonus=false,bool generated=false)
     {
         var rows=new List<string>{"event,elapsed_ms,gap_ms,input_ms,work_ms,input,particles,scene,on_bonus,coins,deaths"};
         var elapsed=new Stopwatch(); var between=new Stopwatch();
         using(var game=Seeded(bonus?0:502))
-        using(var stop=new System.Windows.Forms.Timer {Interval=bonus?20000:8000})
+        using(var stop=new System.Windows.Forms.Timer {Interval=bonus || generated?20000:8000})
         {
-            Func<string> context=()=>","+(bonus?"bonus-transition":"flat")+","+((float)Get(game,"playerY")+44<game.ClientSize.Height-240)+","+Get(game,"coinsCollected")+","+Get(game,"deaths");
+            float cutAt=float.MaxValue,targetTop=0;
+            Func<string> context=()=>","+(generated?"generated-native":bonus?"bonus-transition":"flat")+","+((float)Get(game,"playerY")+44<game.ClientSize.Height-240)+","+Get(game,"coinsCollected")+","+Get(game,"deaths");
             // Eigene sichtbare Testszene, isolierter Spielstand; keine Desktop-Eingaben senden.
             game.Shown-=(EventHandler)Delegate.CreateDelegate(typeof(EventHandler),game,game.GetType().GetMethod("Form1_Shown",Flags));
             game.KeyDown-=(KeyEventHandler)Delegate.CreateDelegate(typeof(KeyEventHandler),game,game.GetType().GetMethod("Form1_KeyDown",Flags));
@@ -193,7 +237,8 @@ internal static partial class RegressionTests
                 double gap=between.Elapsed.TotalMilliseconds; between.Restart();
                 string input="move"; var watch=Stopwatch.StartNew();
                 int phase=ticks++%120;
-                if(bonus) input=BonusPerformanceInput(game);
+                if(generated)input=PlaythroughFrame(game,ref cutAt,ref targetTop,0,false);
+                else if(bonus) input=BonusPerformanceInput(game);
                 else
                 {
                     if(phase==0 || phase==14) {Press(game,Keys.Space);input="jump";}
@@ -214,6 +259,7 @@ internal static partial class RegressionTests
                 Set(game,"farthestX",306f*50);Set(game,"_bgTheme",1);
                 Set(game,"_activeCheckpointId",1);Call(game,"CaptureCheckpointSnapshot");
             }
+            else if(generated){Call(game,"CreateLevel");Call(game,"ApplyCosmeticsFromSettings");Press(game,Keys.D);}
             else FlatPacingScene(game);
             Set(game,"invulnTimer",0f);
             AppSettings.Volume=1; SetStatic(GameType("GameAudio"),"SuppressPlayback",false);
@@ -227,6 +273,6 @@ internal static partial class RegressionTests
             try {game.ShowDialog();}
             finally {SetStatic(GameType("GameAudio"),"SuppressPlayback",true);File.WriteAllLines(Path.Combine(output,"native-fullscreen.csv"),rows);}
         }
-        Console.WriteLine("RECORDED: "+(bonus?"20-second native fullscreen bonus route with actual coin collection, jumps and a transition stress fixture":"eight-second visible native fullscreen run with jump, double jump and dash")+"; isolated save, very quiet audio, ESC closes early");
+        Console.WriteLine("RECORDED: "+(generated?"20-second generated fullscreen run including actual platform generation and native controller polling":bonus?"20-second native fullscreen bonus route with actual coin collection, jumps and a transition stress fixture":"eight-second visible native fullscreen run with jump, double jump and dash")+"; isolated save, very quiet audio, ESC closes early");
     }
 }

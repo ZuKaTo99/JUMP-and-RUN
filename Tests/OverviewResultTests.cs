@@ -74,26 +74,41 @@ internal static partial class RegressionTests
         var before=(IDictionary)Call(store,"GetSnapshot");int done=before.Values.Cast<bool>().Count(v=>v);
         using(var form=(Form)Activator.CreateInstance(GameType("AchievementsForm"),true))
         {
-            ShowTransparentMenu(form);var list=(ListView)Get(form,"_list");int count=list.Items.Count;
-            foreach(Size size in new[]{new Size(800,550),new Size(960,660),new Size(1280,760)})
-            {form.ClientSize=size;CaptureMenu(form,Path.Combine(output,"milestones-"+size.Width+".png"));CheckMenuBounds(form);CheckListFits(list);CheckSearchCaption(form);}
-            var category=(ComboBox)Get(form,"_category");var status=(ComboBox)Get(form,"_filter");var search=(TextBox)Get(form,"_search");
-            status.SelectedIndex=2;Expect(list.Items.Count==done,"Unlocked filter does not reflect snapshot");
-            status.SelectedIndex=1;Expect(list.Items.Count==count-done,"Open filter does not reflect snapshot");
+            ShowTransparentMenu(form);var board=(Control)Get(form,"_board");var cards=(IList)Get(board,"_entries");int count=cards.Count;
+            foreach(Size size in new[]{new Size(800,550),new Size(960,660),new Size(1280,760),new Size(1920,1000)})
+            {form.ClientSize=size;Call(board,"SelectEntry",0);CaptureMenu(form,Path.Combine(output,"milestones-"+size.Width+".png"));CheckMenuBounds(form);CheckSearchCaption(form);Expect((int)Get(board,"_cardWidth")>=250,"Milestone cards are too narrow");}
+            Call(board,"OnMouseWheel",new MouseEventArgs(MouseButtons.None,0,20,20,-120));Expect((int)Get(board,"_scroll")>0,"Mouse wheel cannot scroll milestone cards");
+            var thumb=(Rectangle)Call(board,"ScrollThumb");Call(board,"OnMouseDown",new MouseEventArgs(MouseButtons.Left,1,thumb.Left+2,thumb.Top+2,0));
+            Call(board,"OnMouseMove",new MouseEventArgs(MouseButtons.Left,0,thumb.Left+2,board.ClientSize.Height-3,0));Call(board,"OnMouseUp",new MouseEventArgs(MouseButtons.Left,1,thumb.Left+2,board.ClientSize.Height-3,0));
+            Expect((int)Get(board,"_scroll")>100,"Milestone scrollbar cannot be dragged");Call(board,"SelectEntry",0);
+            var padType=GameType("GamepadDevice");GamepadState pad=default(GamepadState);
+            SetStatic(padType,"ReadOverride",new Func<GamepadState>(()=>pad));
+            try
+            {
+                form.Activate();Application.DoEvents();board.Focus();pad.Connected=true;PollMenuPad(form);
+                pad.Buttons=0x0002;PollMenuPad(form);Expect((int)Get(board,"_selected")==(int)Get(board,"_columns"),"Controller cannot navigate milestone cards");
+                pad.Buttons=0;PollMenuPad(form);pad.Buttons=0x1000;PollMenuPad(form);Expect(form.Visible,"Controller A unexpectedly closes milestone cards");
+            }
+            finally{SetStatic(padType,"ReadOverride",new Func<GamepadState>(()=>default(GamepadState)));}
+            var status=(ComboBox)Get(form,"_filter");var search=(TextBox)Get(form,"_search");
+            status.SelectedIndex=2;Expect(cards.Count==done,"Unlocked filter does not reflect snapshot");
+            status.SelectedIndex=1;Expect(cards.Count==count-done,"Open filter does not reflect snapshot");
             status.SelectedIndex=0;
             int combined=0;
-            for(int i=1;i<category.Items.Count;i++)
+            for(int i=1;i<6;i++)
             {
-                category.SelectedIndex=i;combined+=list.Items.Count;
-                Expect(list.Items.Count>0,"Empty milestone category: "+category.Text);
-                foreach(ListViewItem row in list.Items)
-                    Expect((string)Call(GameType("AchievementsForm"),"GroupOf",Get(row.Tag,"Id"))==category.Text,"Wrong milestone category");
+                ((Button)MenuControl(form,"milestoneCategory"+i)).PerformClick();combined+=cards.Count;
+                Expect(cards.Count>0,"Empty milestone category: "+i);
+                foreach(object entry in cards)Expect((string)Call(GameType("AchievementsForm"),"GroupOf",Get(entry,"Id"))==((Control)MenuControl(form,"milestoneCategory"+i)).AccessibleName,"Wrong milestone category");
             }
             Expect(combined==count,"Categories duplicate or omit milestones");
-            category.SelectedIndex=3;search.Text="dash";Expect(list.Items.Count>0,"Description/title search failed");
-            list.Items[0].Selected=true;
-            Expect(((Label)Get(form,"_detail")).Text.Contains((string)Get(list.Items[0].Tag,"Description")),"Selected milestone does not show full description");
-            search.Text="no such milestone";Expect(list.Items.Count==0 && ((Label)Get(form,"_empty")).Visible,"Missing empty milestone state");
+            ((Button)MenuControl(form,"milestoneCategory3")).PerformClick();search.Text="dash";Expect(cards.Count>0,"Description/title search failed");
+            Call(board,"SelectEntry",0);
+            Expect(((Label)Get(form,"_detail")).Text.Contains((string)Get(cards[0],"Description")),"Selected milestone does not show full description");
+            Call(board,"OnKeyDown",new KeyEventArgs(Keys.End));Expect((int)Get(board,"_selected")==cards.Count-1,"Keyboard cannot reach the last milestone");
+            var last=(Rectangle)Call(board,"CardBounds",cards.Count-1);Expect(last.Top>=0 && last.Bottom<=board.ClientSize.Height,"Selected card does not scroll into view");
+            Call(board,"OnKeyDown",new KeyEventArgs(Keys.Home));Expect((int)Get(board,"_selected")==0,"Keyboard cannot return to first milestone");
+            search.Text="no such milestone";Expect(cards.Count==0 && ((Label)Get(form,"_empty")).Visible,"Missing empty milestone state");
             CaptureMenu(form,Path.Combine(output,"milestones-empty-filter.png"));
         }
         var after=(IDictionary)Call(store,"GetSnapshot");

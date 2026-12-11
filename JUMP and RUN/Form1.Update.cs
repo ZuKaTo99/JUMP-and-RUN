@@ -290,9 +290,11 @@ namespace JUMP_and_RUN
 
 
                 float r2 = MagnetRadius * MagnetRadius;
+                bool bonusLane=PlayerInBonusLane();
                 for (int i = 0; i < _coins.Count; i++)
                 {
                     var coin = _coins[i];
+                    if(coin.Bonus && !bonusLane)continue;
                     RectangleF c = coin.Rect;
 
                     float cx = c.X + c.Width * 0.5f;

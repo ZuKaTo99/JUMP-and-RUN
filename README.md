@@ -36,6 +36,11 @@ Unter **Steuerung > Tasten anpassen** lassen sich die Tasten ändern.
 XInput-Controller: linker Stick/Steuerkreuz zum Bewegen, A zum Springen,
 X oder RB für Dash und Start für Pause. In Menüs bestätigt A; B geht zurück.
 
+Die Meilensteine zeigen Fortschritt und Ziele als filterbare Karten. Die Übersicht
+lässt sich mit Maus, Tastatur und Controller bedienen. Auf den erhöhten Bonuswegen
+liegen dichtere Münzbahnen als auf dem parallelen Hauptweg; ihr Magnetbereich ist
+gegen Einsammeln vom darunterliegenden Hauptweg geschützt.
+
 ## Tests
 
 Die Tests verwenden isolierte Spielstände. Aus dem Projektordner:
@@ -57,6 +62,8 @@ Optional vor dem Ergebnisordner einen Prüfbereich angeben:
 | `--endurance` | Aufzeichnung zusammenhängender 2.400-Meter-Läufe |
 | `--performance-actions` | Messung von Bewegung, Sprüngen, Dash und Audiopfad |
 | `--performance-bonus` | Messung von Bonuswegen und Umgebungswechseln |
+| `--live-run` | Sichtbarer 20-Sekunden-Vollbildlauf mit echter Streckenerzeugung und Controllerabfrage |
+| `--live-bonus` | Sichtbarer 20-Sekunden-Vollbildtest auf einem Bonusweg mit Umgebungswechsel |
 
 Je Aufruf einen neuen oder leeren Ergebnisordner verwenden. Testausgaben sowie
 `bin`/`obj` werden von Git ignoriert. Alte Testausgaben können gelöscht werden.
@@ -64,6 +71,9 @@ Diagnoseläufe sind anhand ihrer CSV-Ergebnisse zu bewerten: Ein abgeschlossener
 Messlauf garantiert weder eine bestimmte Bildrate noch eine fehlerfreie Strecke.
 Sichtbare Vollbildtests und Tests mit einem physischen Controller ergänzen die
 automatischen Prüfungen.
+Die beiden `--live-*`-Aufrufe übernehmen kurz den Hauptmonitor, schließen sich
+selbst und lassen sich mit Escape beenden. Messungen bleiben auf den getesteten
+Rechner und die jeweilige Build-Konfiguration begrenzt.
 
 ## Grafik und Ton
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Media;
+using System.Threading;
 
 namespace JUMP_and_RUN
 {
@@ -12,6 +13,8 @@ namespace JUMP_and_RUN
         private sealed class Clip : IDisposable
         {
             private readonly MemoryStream _stream;
+            private readonly object _gate=new object();
+            internal volatile bool Retired;
             internal readonly SoundPlayer Player;
             internal Clip(byte[] wave)
             {
@@ -19,18 +22,75 @@ namespace JUMP_and_RUN
                 Player = new SoundPlayer(_stream);
                 Player.Load();
             }
-            public void Dispose() { Player.Dispose(); _stream.Dispose(); }
+            internal void Play(){lock(_gate){if(!Retired)Player.Play();}}
+            internal void Retire()
+            {
+                Retired=true;
+                QueueRetirement(this);
+            }
+            public void Dispose() { lock(_gate){Player.Dispose(); _stream.Dispose();} }
         }
 
         private static readonly Dictionary<GameSound, Clip> Clips = new Dictionary<GameSound, Clip>();
         private static readonly Dictionary<GameSound, long> LastPlayed = new Dictionary<GameSound, long>();
         private static int _cachedVolume = -1;
         internal static bool SuppressPlayback { get; set; }
+        internal static Action<GameSound> PlaybackOverride {get;set;}
+        private struct PlaybackRequest {internal GameSound Sound;internal Clip Clip;}
+        private static readonly object PlaybackLock=new object();
+        private static readonly Queue<PlaybackRequest> PlaybackQueue=new Queue<PlaybackRequest>();
+        private static readonly Queue<Clip> RetiredClips=new Queue<Clip>();
+        private static volatile bool _playbackRunning;
+
+        private static void QueuePlayback(GameSound sound,Clip clip)
+        {
+            lock(PlaybackLock)
+            {
+                // Bei einem defekten Treiber keine minutenalten Geräusche sammeln.
+                if(PlaybackQueue.Count>=256)PlaybackQueue.Clear();
+                PlaybackQueue.Enqueue(new PlaybackRequest{Sound=sound,Clip=clip});
+                StartPlaybackWorker();
+            }
+        }
+        private static void QueueRetirement(Clip clip)
+        {
+            lock(PlaybackLock){RetiredClips.Enqueue(clip);StartPlaybackWorker();}
+        }
+        private static void StartPlaybackWorker()
+        {
+            if(_playbackRunning)return;_playbackRunning=true;
+            ThreadPool.QueueUserWorkItem(_=>DrainPlayback());
+        }
+        private static void DrainPlayback()
+        {
+            while(true)
+            {
+                PlaybackRequest request=default(PlaybackRequest);Clip retired=null;
+                lock(PlaybackLock)
+                {
+                    if(RetiredClips.Count>0)retired=RetiredClips.Dequeue();
+                    else if(PlaybackQueue.Count>0)request=PlaybackQueue.Dequeue();
+                    else{_playbackRunning=false;return;}
+                }
+                try
+                {
+                    // Freigabe und Wiedergabe benutzen denselben nativen Kanal.
+                    // Alte Player werden vor einer neuen Lautstärke freigegeben.
+                    if(retired!=null){retired.Dispose();continue;}
+                    if(request.Clip.Retired)continue;
+                    var playback=PlaybackOverride;
+                    if(playback!=null)playback(request.Sound);else request.Clip.Play();
+                }
+                catch { /* Treiberfehler unterbrechen weder Run noch Ton-Warteschlange. */ }
+            }
+        }
 
         internal static void Prepare(int? volumeOverride = null)
         {
             int volume = Math.Max(0, Math.Min(100, volumeOverride ?? AppSettings.Volume));
-            if (SuppressPlayback || volume == 0 || _cachedVolume == volume) return;
+            if(SuppressPlayback)return;
+            if(volume==0){Dispose();return;}
+            if(_cachedVolume==volume)return;
             Dispose();
             _cachedVolume = volume;
             foreach (GameSound sound in Enum.GetValues(typeof(GameSound)))
@@ -51,7 +111,7 @@ namespace JUMP_and_RUN
             try
             {
                 if (_cachedVolume != volume) Prepare(volume);
-                if (Clips.TryGetValue(sound, out Clip clip)) clip.Player.Play();
+                if (Clips.TryGetValue(sound, out Clip clip)) QueuePlayback(sound,clip);
             }
             catch
             {
@@ -112,7 +172,7 @@ namespace JUMP_and_RUN
 
         internal static void Dispose()
         {
-            foreach (var clip in Clips.Values) clip.Dispose();
+            foreach (var clip in Clips.Values) clip.Retire();
             Clips.Clear();
             _cachedVolume = -1;
         }

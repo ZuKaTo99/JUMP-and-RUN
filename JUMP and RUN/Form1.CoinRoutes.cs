@@ -6,6 +6,33 @@ namespace JUMP_and_RUN
 {
     public partial class Form1
     {
+        private void PopulateBonusCoins(RectangleF basis,int firstUpper,bool coinRush)
+        {
+            // Erst den ganzen Weg samt Gefahren bauen, dann sichere Flugbahnen und
+            // Laufreihen füllen. Lange Aufstiege bekommen proportional mehr Münzen.
+            int firstCoin=_coins.Count;
+            RectangleF previous=basis;
+            for(int i=firstUpper;i<_topPlatforms.Count;i++)
+            {
+                RectangleF platform=_topPlatforms[i];
+                SpawnJumpCoinRoute(previous,platform,i==firstUpper,coinRush?7:6);
+                int count=Math.Max(0,(int)((platform.Width-68f)/28f)+1);
+                SpawnCoinLine(platform,count,platform.Left+26f);
+                previous=platform;
+            }
+            for(int i=firstCoin;i<_coins.Count;i++)
+            {var coin=_coins[i];coin.Bonus=true;_coins[i]=coin;}
+        }
+
+        private bool PlayerInBonusLane()
+        {
+            var actor=PlayerRect();
+            foreach(var platform in _topPlatforms)
+                if(actor.Right>platform.Left-playerW && actor.Left<platform.Right+playerW && actor.Bottom<=platform.Top+16f)
+                    return true;
+            return false;
+        }
+
         private void SpawnMainCoinRoute(RectangleF from, RectangleF to, bool moving, bool falling, bool isEnd)
         {
             if (to.Left - runStartX < 420f) return;

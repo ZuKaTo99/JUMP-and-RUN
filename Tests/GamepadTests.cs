@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Diagnostics;
+using System.Threading;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using JUMP_and_RUN;
@@ -13,6 +15,7 @@ internal static partial class RegressionTests
     }
     static void TestGamepadInput()
     {
+        TestControllerWorker();
         Type device=GameType("GamepadDevice");GamepadState state=new GamepadState{Connected=true};
         SetStatic(device,"ReadOverride",new Func<GamepadState>(()=>state));
         try
@@ -39,6 +42,39 @@ internal static partial class RegressionTests
         }
         finally{SetStatic(device,"ReadOverride",new Func<GamepadState>(()=>default(GamepadState)));}
         Console.WriteLine("PASS: XInput ABI, stick deadzone, movement/jump/double jump/dash, held-button edges, independent keyboard/controller state and pause cleanup");
+    }
+
+    static void TestControllerWorker()
+    {
+        Type device=GameType("GamepadDevice");int ui=Thread.CurrentThread.ManagedThreadId,workerId=ui,calls=0;
+        using(var entered=new ManualResetEvent(false))using(var firstRelease=new ManualResetEvent(false))
+        using(var secondEntered=new ManualResetEvent(false))using(var secondRelease=new ManualResetEvent(false))
+        {
+            SetStatic(device,"ReadOverride",null);
+            SetStatic(device,"NativeReadOverride",new Func<GamepadState>(()=>
+            {
+                workerId=Thread.CurrentThread.ManagedThreadId;
+                if(Interlocked.Increment(ref calls)==1){entered.Set();firstRelease.WaitOne();}
+                else{secondEntered.Set();secondRelease.WaitOne();}
+                return new GamepadState{Connected=true,X=20000};
+            }));
+            try
+            {
+                Call(device,"Read");Expect(entered.WaitOne(2000),"Controller worker did not start");
+                var watch=Stopwatch.StartNew();for(int i=0;i<600;i++)Call(device,"Read");watch.Stop();
+                Expect(workerId!=ui && calls==1 && watch.ElapsedMilliseconds<250,"Blocked native controller reader stalls the UI or creates polling backlog");
+                firstRelease.Set();Expect(SpinWait.SpinUntil(()=>(bool)Get(Call(device,"Read"),"Connected"),2000),"Worker state never reaches the UI snapshot");
+                Expect(secondEntered.WaitOne(2000),"Controller worker did not start its next poll");Thread.Sleep(300);
+                Expect(!(bool)Get(Call(device,"Read"),"Connected"),"Blocked controller leaves stale held movement active");
+            }
+            finally
+            {
+                firstRelease.Set();secondRelease.Set();Call(device,"Dispose");SetStatic(device,"NativeReadOverride",null);
+                SetStatic(device,"ReadOverride",new Func<GamepadState>(()=>default(GamepadState)));
+            }
+        }
+        Expect(Get(device,"worker")==null,"Controller worker survived disposal");
+        Console.WriteLine("PASS: native controller reads stay on one worker, blocked drivers cannot stall UI reads and stale movement expires");
     }
 
     static void TestGamepadMenus()

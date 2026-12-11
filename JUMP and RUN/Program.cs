@@ -12,12 +12,14 @@ namespace JUMP_and_RUN
             Application.SetCompatibleTextRenderingDefault(false);
 
             AppSettings.Load();
+            GamepadDevice.Prepare();
             Application.ApplicationExit += (_, __) =>
             {
                 AchievementStore.Flush();
                 PlayerStatsStore.Flush();
                 AppSettings.Save();
                 GameAudio.Dispose();
+                GamepadDevice.Dispose();
                 GameArt.Dispose();
             };
 

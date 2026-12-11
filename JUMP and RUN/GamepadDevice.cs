@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace JUMP_and_RUN
 {
@@ -31,6 +32,57 @@ namespace JUMP_and_RUN
         private static int active=-1;
         private static long nextDiscovery;
         internal static Func<GamepadState> ReadOverride {get;set;}
+        internal static Func<GamepadState> NativeReadOverride {get;set;}
+        private sealed class Sample
+        {
+            internal readonly GamepadState State;
+            internal readonly long Time;
+            internal Sample(GamepadState state){State=state;Time=Stopwatch.GetTimestamp();}
+        }
+        private static Sample latest=new Sample(default(GamepadState));
+        private static readonly object workerLock=new object();
+        private static Thread worker;
+        private static ManualResetEvent stop;
+
+        internal static void Prepare()
+        {
+            if(ReadOverride!=null)return;
+            lock(workerLock)
+            {
+                if(worker!=null && worker.IsAlive)return;
+                var signal=new ManualResetEvent(false);stop=signal;
+                worker=new Thread(()=>PollDevice(signal)){IsBackground=true,Name="Controller input"};worker.Start();
+            }
+        }
+        private static void PollDevice(ManualResetEvent signal)
+        {
+            try
+            {
+                while(!signal.WaitOne(0))
+                {
+                    GamepadState state;
+                    try{var read=NativeReadOverride;state=read!=null?read():PollNative();}
+                    catch{state=default(GamepadState);}
+                    Volatile.Write(ref latest,new Sample(state));
+                    if(signal.WaitOne(state.Connected?4:100))break;
+                }
+            }
+            finally{signal.Dispose();}
+        }
+        internal static void Dispose()
+        {
+            lock(workerLock)
+            {
+                if(worker==null)return;
+                if(worker.IsAlive)
+                {
+                    try{stop.Set();}catch(ObjectDisposedException){ }
+                    worker.Join(250);
+                }
+                if(!worker.IsAlive){worker=null;stop=null;}
+                Volatile.Write(ref latest,new Sample(default(GamepadState)));
+            }
+        }
 
         private static uint ReadNative(uint index,out NativeState state)
         {
@@ -46,6 +98,14 @@ namespace JUMP_and_RUN
         internal static GamepadState Read()
         {
             if(ReadOverride!=null)return ReadOverride();
+            Prepare();
+            var sample=Volatile.Read(ref latest);
+            // Ein blockierter Treiber darf weder das Bild anhalten noch eine
+            // alte Richtung dauerhaft festhalten. Ein verwendeter Controller pausiert.
+            return Stopwatch.GetTimestamp()-sample.Time<=Stopwatch.Frequency/4?sample.State:default(GamepadState);
+        }
+        private static GamepadState PollNative()
+        {
             long now=Stopwatch.GetTimestamp();
             NativeState state;
             if(active>=0)

@@ -10,6 +10,11 @@ namespace JUMP_and_RUN
 {
     public partial class Form1 : Form
     {
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            // Die vorbereitete Kulisse und der Boden decken das gesamte Bild ab.
+            // Die zusätzliche Vollflächenlöschung von WinForms ist redundant.
+        }
         private float HudScale => Math.Min(1f, Math.Min(ClientSize.Width / 900f, ClientSize.Height / 500f));
         private SizeF HudViewport => new SizeF(ClientSize.Width / Math.Max(0.01f, HudScale), ClientSize.Height / Math.Max(0.01f, HudScale));
         private float MainHudMaxWidth => Math.Min(HudViewport.Width - 360f - HudEdgeSafeMargin - 24f,

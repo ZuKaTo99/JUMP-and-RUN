@@ -162,7 +162,6 @@ internal static partial class RegressionTests
                 Call(game,"TrySpawnTopRouteAddOn",basis,460f,0.55f,EnumValue("SectionKind","Normal"));
                 var upper=List(game,"_topPlatforms").Cast<RectangleF>().ToArray();
                 if(upper.Length==0) continue;
-                Expect(List(game,"_coins").Count<=48,"Bonus route exceeds its currency budget");
                 routes++; RectangleF entry=upper[0];
                 Expect(upper.Length>=6,"Bonus route collapsed into a few low stepping stones");
                 Expect(basis.Top-entry.Top>110f,"Bonus entry can be reached with an ordinary jump");

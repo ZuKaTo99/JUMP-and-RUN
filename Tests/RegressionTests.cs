@@ -240,6 +240,7 @@ internal static partial class RegressionTests
         bool eventsOnly = args.Contains("--events");
         bool livePerformance = args.Contains("--live-performance");
         bool liveBonus = args.Contains("--live-bonus");
+        bool liveRun=args.Contains("--live-run");
         bool bonusAutosaves = args.Contains("--bonus-autosaves");
         bool autosaveCheck = args.Contains("--autosave-check");
         bool balanceOnly = args.Contains("--balance");
@@ -260,7 +261,8 @@ internal static partial class RegressionTests
         try
         {
             AppSettings.PlayerName = "Regression"; AppSettings.Load();
-            if (livePerformance || liveBonus) ProbeVisibleFullscreen(output,liveBonus);
+            if (livePerformance || liveBonus || liveRun)
+            {SetStatic(GameType("GamepadDevice"),"ReadOverride",null);ProbeVisibleFullscreen(output,liveBonus,liveRun);}
             else if (actionsOnly) {TestFrameClockAndAchievementDispatch();BenchmarkActionFrames(output);ProbeSilentNativeAudio(output);}
             else if (bonusPerformance) BenchmarkBonusRoutes(output);
             else if (bonusAutosaves) ProbeBonusAutosaves(output);
@@ -303,11 +305,11 @@ internal static partial class RegressionTests
                 TestEnvironmentArt(output);
                 TestAbilities(); TestLandingSequence(); TestUpperRouteExits(); TestHazardTraversals(output); TestHazardClocks(); TestStomperReadability(output); TestGenerator(); TestRandomIsolation(); TestLongRun(output); RunViewport(output);
             }
-            string summary = (playthroughOnly || enduranceOnly || sequenceOnly ? "RECORDED: exploratory playthroughs; " : balanceOnly ? "PASS: design invariants; RECORDED: route composition; " : actionsOnly || livePerformance || liveBonus || bonusPerformance || bonusAutosaves ? "RECORDED: action/render/audio timings; " : "PASS: ") + checks + " assertions in " + watch.Elapsed.TotalSeconds.ToString("0.00") + "s";
+            string summary = (playthroughOnly || enduranceOnly || sequenceOnly ? "RECORDED: exploratory playthroughs; " : balanceOnly ? "PASS: design invariants; RECORDED: route composition; " : actionsOnly || livePerformance || liveBonus || liveRun || bonusPerformance || bonusAutosaves ? "RECORDED: action/render/audio timings; " : "PASS: ") + checks + " assertions in " + watch.Elapsed.TotalSeconds.ToString("0.00") + "s";
             Console.WriteLine(summary); File.WriteAllText(Path.Combine(output, "result.txt"), summary + Environment.NewLine);
             return 0;
         }
         catch (Exception e) { Console.WriteLine(e); File.WriteAllText(Path.Combine(output, "result.txt"), e.ToString()); return 1; }
-        finally { Call(GameType("AchievementStore"),"Flush");AppSettings.Save(); PlayerStatsStore.Flush(); Call(GameType("GameAudio"), "Dispose"); Call(GameType("GameArt"), "Dispose"); }
+        finally { Call(GameType("AchievementStore"),"Flush");AppSettings.Save(); PlayerStatsStore.Flush(); Call(GameType("GamepadDevice"),"Dispose");Call(GameType("GameAudio"), "Dispose"); Call(GameType("GameArt"), "Dispose"); }
     }
 }
